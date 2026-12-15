@@ -1,0 +1,46 @@
+# ==============================================================================
+# Docker Compose Skeleton - Network Device Controller and Monitoring Application
+# ==============================================================================
+# NOTE: This file is an unconfigured structural skeleton only.
+# Service definitions, Dockerfiles, ports, static management IPs, subnets, and
+# persistent volume mappings will be finalized in a later development phase.
+
+# services:
+#   controller:
+#     # FastAPI + gRPC client + health monitoring service + SQLite (desired state)
+#     # build: ./controller
+#
+#   frontend:
+#     # React + Vite web interface
+#     # build: ./frontend
+#
+#   device1:
+#     # Simulated network device 1 (independent container, unique DEVICE_ID, static IP, SQLite volume)
+#     # build: ./device
+#
+#   device2:
+#     # Simulated network device 2 (independent container, unique DEVICE_ID, static IP, SQLite volume)
+#     # build: ./device
+#
+#   device3:
+#     # Simulated network device 3 (independent container, unique DEVICE_ID, static IP, SQLite volume)
+#     # build: ./device
+#
+#   device4:
+#     # Simulated network device 4 (independent container, unique DEVICE_ID, static IP, SQLite volume)
+#     # build: ./device
+#
+#   device5:
+#     # Simulated network device 5 (independent container, unique DEVICE_ID, static IP, SQLite volume)
+#     # build: ./device
+#
+# volumes:
+#   # controller_data:
+#   # device1_data:
+#   # device2_data:
+#   # device3_data:
+#   # device4_data:
+#   # device5_data:
+#
+# networks:
+#   # Management network (subnet and static IPs to be assigned in a later phase)
