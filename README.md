@@ -113,12 +113,3 @@ The **Network Device Controller and Monitoring Application** is a centralized sy
 ```
 
 ---
-
-## Planned Development Phases
-
-1. **Phase 1 — Project Initialization (Current):** Directory layout, Python package placeholders, React + Vite setup, configuration skeletons, and documentation.
-2. **Phase 2 — gRPC & Protocol Buffers Contract:** Define `.proto` schemas (Echo health check, configuration push/sync with version numbers and acknowledgments) and code generation workflow.
-3. **Phase 3 — Simulated Device Service:** Implement device SQLite persistence (starting with `NULL` config), gRPC server handlers, and unit tests.
-4. **Phase 4 — Controller Service & Monitoring:** Implement controller SQLite persistence (desired state), device onboarding (immutable management IP), config synchronization, 60s Echo health monitor (5s timeout, 2-failure offline threshold), and FastAPI endpoints.
-5. **Phase 5 — Frontend Dashboard:** Build modular UI layouts, API service clients, hooks, pages, and components for device management and live monitoring.
-6. **Phase 6 — Containerization & Integration:** Finalize Dockerfiles, Docker Compose networking (static management IPs/subnets), persistent volumes, and end-to-end verification.
