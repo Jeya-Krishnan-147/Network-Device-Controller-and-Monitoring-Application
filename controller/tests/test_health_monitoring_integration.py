@@ -90,7 +90,7 @@ def test_real_grpc_health_monitoring_offline_recovery_and_auto_resync(tmp_path):
                 == HEALTH_STATUS_OFFLINE
             )
 
-            # Push desired config while device is OFFLINE -> 502, OUT_OF_SYNC, retained v1
+            # Push desired config while device is OFFLINE -> 200 non-blocking, OUT_OF_SYNC, retained v1
             fail_push = client.put(
                 f"/api/devices/{rec_id}/config",
                 json={
@@ -99,7 +99,8 @@ def test_real_grpc_health_monitoring_offline_recovery_and_auto_resync(tmp_path):
                     "vlan_id": 222,
                 },
             )
-            assert fail_push.status_code == 502
+            assert fail_push.status_code == 200
+            assert fail_push.json()["applied"] is False
             assert fail_push.json()["sync_status"] == SYNC_STATUS_OUT_OF_SYNC
 
             # Restart device on same port -> monitor recovers ONLINE and auto-resyncs to IN_SYNC

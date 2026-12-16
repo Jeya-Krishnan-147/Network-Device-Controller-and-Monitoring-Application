@@ -9,8 +9,6 @@ from controller.app.models.controller import (
     DeviceMonitoringTarget,
     HEALTH_STATUS_OFFLINE,
     HEALTH_STATUS_ONLINE,
-    SYNC_STATUS_OUT_OF_SYNC,
-    SYNC_STATUS_PENDING,
 )
 from controller.app.repositories.device_repository import DeviceRepository
 from controller.app.services.configuration_service import ConfigurationService
@@ -245,34 +243,32 @@ class HealthMonitorService:
                         transition.new_status,
                     )
 
-        if (
-            target.sync_status in (SYNC_STATUS_OUT_OF_SYNC, SYNC_STATUS_PENDING)
-            and target.config_version > 0
-        ):
-            try:
-                outcome = await asyncio.to_thread(
-                    self._config_service.resynchronize_device,
-                    target.id,
-                )
-                if outcome is not None:
-                    if outcome.applied:
-                        logger.info(
-                            "Automatic re-synchronization succeeded for device %s (version=%s, status=%s)",
-                            target.device_id,
-                            outcome.configuration.config_version,
-                            outcome.sync_state.sync_status,
-                        )
-                    else:
-                        logger.warning(
-                            "Automatic re-synchronization did not complete for device %s (version=%s, status=%s): %s",
-                            target.device_id,
-                            outcome.configuration.config_version,
-                            outcome.sync_state.sync_status,
-                            outcome.message,
-                        )
-            except Exception:
-                logger.exception(
-                    "Unexpected error during automatic re-synchronization for device %s (%s).",
-                    target.device_id,
-                    target.management_ip,
-                )
+        # Always check fresh database sync state inside resynchronize_device() so
+        # updates submitted while Echo was in flight are never missed.
+        try:
+            outcome = await asyncio.to_thread(
+                self._config_service.resynchronize_device,
+                target.id,
+            )
+            if outcome is not None:
+                if outcome.applied:
+                    logger.info(
+                        "Automatic re-synchronization succeeded for device %s (version=%s, status=%s)",
+                        target.device_id,
+                        outcome.configuration.config_version,
+                        outcome.sync_state.sync_status,
+                    )
+                else:
+                    logger.warning(
+                        "Automatic re-synchronization did not complete for device %s (version=%s, status=%s): %s",
+                        target.device_id,
+                        outcome.configuration.config_version,
+                        outcome.sync_state.sync_status,
+                        outcome.message,
+                    )
+        except Exception:
+            logger.exception(
+                "Unexpected error during automatic re-synchronization for device %s (%s).",
+                target.device_id,
+                target.management_ip,
+            )

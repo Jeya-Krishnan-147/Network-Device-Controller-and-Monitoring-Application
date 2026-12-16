@@ -192,25 +192,67 @@ class ConfigurationRepository:
         self,
         device_record_id: int,
         *,
+        expected_version: int | None = None,
         sync_timestamp: str | None = None,
     ) -> DeviceSyncStateRecord:
-        """Mark device synchronization as IN_SYNC and clear last_error."""
+        """Mark device synchronization IN_SYNC only if expected_version still matches latest desired version."""
         now = sync_timestamp or utc_now_iso()
         try:
             with self._db.transaction() as conn:
-                cursor = conn.execute(
-                    """
-                    UPDATE device_sync_state
-                    SET
-                        sync_status = ?,
-                        last_successful_sync = ?,
-                        last_error = NULL
-                    WHERE device_record_id = ?;
-                    """,
-                    (SYNC_STATUS_IN_SYNC, now, device_record_id),
-                )
-                if cursor.rowcount != 1:
-                    raise DatabaseError("Device sync state record could not be updated.")
+                if expected_version is not None:
+                    cfg_row = conn.execute(
+                        "SELECT config_version FROM device_configurations WHERE device_record_id = ?;",
+                        (device_record_id,),
+                    ).fetchone()
+                    if cfg_row is None:
+                        raise DatabaseError("Desired configuration record is missing.")
+                    current_version = int(cfg_row["config_version"])
+                    if current_version != expected_version:
+                        conn.execute(
+                            """
+                            UPDATE device_sync_state
+                            SET
+                                sync_status = ?,
+                                last_error = ?
+                            WHERE device_record_id = ?;
+                            """,
+                            (
+                                SYNC_STATUS_OUT_OF_SYNC,
+                                (
+                                    f"Ignored stale acknowledgment for version {expected_version}; "
+                                    f"current desired version is {current_version}."
+                                ),
+                                device_record_id,
+                            ),
+                        )
+                    else:
+                        cursor = conn.execute(
+                            """
+                            UPDATE device_sync_state
+                            SET
+                                sync_status = ?,
+                                last_successful_sync = ?,
+                                last_error = NULL
+                            WHERE device_record_id = ?;
+                            """,
+                            (SYNC_STATUS_IN_SYNC, now, device_record_id),
+                        )
+                        if cursor.rowcount != 1:
+                            raise DatabaseError("Device sync state record could not be updated.")
+                else:
+                    cursor = conn.execute(
+                        """
+                        UPDATE device_sync_state
+                        SET
+                            sync_status = ?,
+                            last_successful_sync = ?,
+                            last_error = NULL
+                        WHERE device_record_id = ?;
+                        """,
+                        (SYNC_STATUS_IN_SYNC, now, device_record_id),
+                    )
+                    if cursor.rowcount != 1:
+                        raise DatabaseError("Device sync state record could not be updated.")
         except DatabaseError:
             raise
         except sqlite3.Error as exc:

@@ -12,6 +12,7 @@ from controller.app.models.controller import (
     DeviceConfigurationRecord,
     DeviceDetailRecord,
     DeviceSyncStateRecord,
+    HEALTH_STATUS_OFFLINE,
     SYNC_STATUS_IN_SYNC,
     SYNC_STATUS_OUT_OF_SYNC,
     SYNC_STATUS_PENDING,
@@ -128,6 +129,32 @@ class ConfigurationService:
                     config_version=next_version,
                 )
 
+            if detail.health_status == HEALTH_STATUS_OFFLINE:
+                queued_sync = self._config_repo.mark_out_of_sync(
+                    device_record_id,
+                    error_message=(
+                        "Device is offline; desired configuration retained and queued "
+                        "for automatic synchronization."
+                    ),
+                )
+                logger.info(
+                    "Device %s is OFFLINE; retained desired configuration v%s as OUT_OF_SYNC without blocking.",
+                    detail.device.device_id,
+                    desired_cfg.config_version,
+                )
+                return ConfigurationUpdateOutcome(
+                    device_record_id=device_record_id,
+                    device_id=detail.device.device_id,
+                    configuration=desired_cfg,
+                    sync_state=queued_sync,
+                    applied=False,
+                    applied_version=None,
+                    message=(
+                        f"Device is offline. Desired configuration version {desired_cfg.config_version} "
+                        "saved and queued for synchronization."
+                    ),
+                )
+
             return self._push_desired_configuration(
                 detail,
                 desired_cfg,
@@ -217,20 +244,43 @@ class ConfigurationService:
             )
 
         if apply_result.success and apply_result.applied_version == desired_cfg.config_version:
-            updated_sync = self._config_repo.mark_in_sync(device_record_id)
-            logger.info(
-                "Device %s acknowledged configuration v%s (IN_SYNC).",
+            updated_sync = self._config_repo.mark_in_sync(
+                device_record_id,
+                expected_version=desired_cfg.config_version,
+            )
+            if updated_sync.sync_status == SYNC_STATUS_IN_SYNC:
+                logger.info(
+                    "Device %s acknowledged configuration v%s (IN_SYNC).",
+                    detail.device.device_id,
+                    desired_cfg.config_version,
+                )
+                return ConfigurationUpdateOutcome(
+                    device_record_id=device_record_id,
+                    device_id=detail.device.device_id,
+                    configuration=desired_cfg,
+                    sync_state=updated_sync,
+                    applied=True,
+                    applied_version=apply_result.applied_version,
+                    message=apply_result.message or "Configuration applied and synchronized.",
+                )
+
+            stale_msg = updated_sync.last_error or (
+                f"Ignored stale acknowledgment for version {desired_cfg.config_version}."
+            )
+            logger.warning(
+                "Device %s acknowledgment for v%s did not match latest desired version: %s",
                 detail.device.device_id,
                 desired_cfg.config_version,
+                stale_msg,
             )
             return ConfigurationUpdateOutcome(
                 device_record_id=device_record_id,
                 device_id=detail.device.device_id,
                 configuration=desired_cfg,
                 sync_state=updated_sync,
-                applied=True,
+                applied=False,
                 applied_version=apply_result.applied_version,
-                message=apply_result.message or "Configuration applied and synchronized.",
+                message=stale_msg,
             )
 
         rejection_reason = (
