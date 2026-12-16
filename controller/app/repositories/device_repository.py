@@ -149,11 +149,12 @@ class DeviceRepository:
                     """
                     INSERT INTO device_status_history (
                         device_record_id,
+                        previous_status,
                         status,
                         changed_at,
                         reason
                     )
-                    VALUES (?, ?, ?, ?);
+                    VALUES (?, NULL, ?, ?, ?);
                     """,
                     (record_id, HEALTH_STATUS_UNKNOWN, now, "Initial device registration"),
                 )
@@ -296,7 +297,7 @@ class DeviceRepository:
             with self._db.read_connection() as conn:
                 rows = conn.execute(
                     """
-                    SELECT id, device_record_id, status, changed_at, reason
+                    SELECT id, device_record_id, previous_status, status, changed_at, reason
                     FROM device_status_history
                     WHERE device_record_id = ?
                     ORDER BY id ASC;
@@ -309,8 +310,10 @@ class DeviceRepository:
 
         history: list[DeviceStatusHistoryRecord] = []
         prior_status: str | None = None
-        for row in rows:
+        for idx, row in enumerate(rows):
             current_status = row["status"]
+            stored_prev = row["previous_status"]
+            resolved_prev = stored_prev if stored_prev is not None else (prior_status if idx > 0 else None)
             history.append(
                 DeviceStatusHistoryRecord(
                     id=int(row["id"]),
@@ -318,11 +321,18 @@ class DeviceRepository:
                     status=current_status,
                     changed_at=row["changed_at"],
                     reason=row["reason"],
-                    previous_status=prior_status,
+                    previous_status=resolved_prev,
                 )
             )
             prior_status = current_status
         return history
+
+    def get_status_transitions(self, record_id: int) -> list[DeviceStatusHistoryRecord]:
+        """Return actual health status transitions for a device, newest first."""
+        entries = self.get_status_history(record_id)
+        transitions = [entry for entry in entries if entry.previous_status is not None]
+        transitions.reverse()
+        return transitions
 
     def list_devices_for_monitoring(self) -> list[DeviceMonitoringTarget]:
         """Fetch all registered devices along with current health, sync state, and version."""
@@ -440,13 +450,14 @@ class DeviceRepository:
                     """
                     INSERT INTO device_status_history (
                         device_record_id,
+                        previous_status,
                         status,
                         changed_at,
                         reason
                     )
-                    VALUES (?, ?, ?, ?);
+                    VALUES (?, ?, ?, ?, ?);
                     """,
-                    (record_id, new_status, now, formatted_reason),
+                    (record_id, previous_status, new_status, now, formatted_reason),
                 )
                 conn.execute(
                     "UPDATE devices SET updated_at = ? WHERE id = ?;",

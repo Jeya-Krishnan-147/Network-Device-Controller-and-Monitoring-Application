@@ -7,8 +7,10 @@ from controller.app.schemas.device import (
     DeviceCreateRequest,
     DeviceDeleteResponse,
     DeviceDetailResponse,
+    DeviceHistoryResponse,
     DeviceListItemResponse,
     DeviceMetadataUpdateRequest,
+    DeviceStatusHistoryItemResponse,
 )
 from controller.app.services.device_service import DeviceService
 
@@ -94,4 +96,29 @@ def delete_device(
         deleted=True,
         id=device_record_id,
         device_id=device_id,
+    )
+
+
+@router.get(
+    "/{device_record_id}/history",
+    response_model=DeviceHistoryResponse,
+    summary="Get device health status transition history",
+)
+def get_device_history(
+    device_record_id: int,
+    service: DeviceService = Depends(get_device_service),
+) -> DeviceHistoryResponse:
+    device, transitions = service.get_device_history(device_record_id)
+    return DeviceHistoryResponse(
+        device_record_id=device.id,
+        device_id=device.device_id,
+        history=[
+            DeviceStatusHistoryItemResponse(
+                previous_status=item.previous_status or "",
+                new_status=item.status,
+                timestamp=item.changed_at,
+                reason=item.reason,
+            )
+            for item in transitions
+        ],
     )

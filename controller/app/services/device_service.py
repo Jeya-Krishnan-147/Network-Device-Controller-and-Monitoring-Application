@@ -12,6 +12,8 @@ from controller.app.models.controller import (
     ControllerSummaryRecord,
     DeviceDetailRecord,
     DeviceListItemRecord,
+    DeviceRecord,
+    DeviceStatusHistoryRecord,
 )
 from controller.app.repositories.device_repository import DeviceRepository
 
@@ -109,3 +111,14 @@ class DeviceService:
     def get_summary(self) -> ControllerSummaryRecord:
         """Return aggregate counts for the controller dashboard summary."""
         return self._device_repo.get_summary()
+
+    def get_device_history(
+        self,
+        record_id: int,
+    ) -> tuple[DeviceRecord, list[DeviceStatusHistoryRecord]]:
+        """Retrieve a registered device and its health status transition history (newest first)."""
+        device = self._device_repo.get_by_id(record_id)
+        if device is None:
+            raise DeviceNotFoundError(f"Device with ID {record_id} was not found.")
+        transitions = self._device_repo.get_status_transitions(record_id)
+        return device, transitions

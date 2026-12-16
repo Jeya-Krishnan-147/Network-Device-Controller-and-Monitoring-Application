@@ -85,3 +85,20 @@ class DeviceSummaryResponse(BaseModel):
     in_sync_devices: int
     out_of_sync_devices: int
     pending_devices: int
+
+
+class DeviceStatusHistoryItemResponse(BaseModel):
+    """Single health status transition event for a registered device."""
+
+    previous_status: str
+    new_status: str
+    timestamp: str
+    reason: str | None = None
+
+
+class DeviceHistoryResponse(BaseModel):
+    """Status transition history returned by GET /api/devices/{id}/history."""
+
+    device_record_id: int
+    device_id: str
+    history: list[DeviceStatusHistoryItemResponse]

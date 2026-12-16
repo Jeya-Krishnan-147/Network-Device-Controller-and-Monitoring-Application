@@ -91,6 +91,7 @@ class ControllerDatabase:
                         CREATE TABLE IF NOT EXISTS device_status_history (
                             id INTEGER PRIMARY KEY AUTOINCREMENT,
                             device_record_id INTEGER NOT NULL,
+                            previous_status TEXT NULL,
                             status TEXT NOT NULL,
                             changed_at TEXT NOT NULL,
                             reason TEXT NULL,
@@ -98,6 +99,16 @@ class ControllerDatabase:
                         );
                         """
                     )
+                    existing_cols = {
+                        row["name"]
+                        for row in self._conn.execute(
+                            "PRAGMA table_info(device_status_history);"
+                        ).fetchall()
+                    }
+                    if "previous_status" not in existing_cols:
+                        self._conn.execute(
+                            "ALTER TABLE device_status_history ADD COLUMN previous_status TEXT NULL;"
+                        )
                     self._conn.execute(
                         """
                         CREATE INDEX IF NOT EXISTS idx_device_status_history_device_id
