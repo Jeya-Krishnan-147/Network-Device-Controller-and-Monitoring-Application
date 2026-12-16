@@ -21,6 +21,7 @@ from controller.app.core.exceptions import (
 )
 from controller.app.core.logging import configure_logging
 from controller.app.grpc.device_client import GrpcDeviceClient
+from controller.app.monitoring.health_monitor import HealthMonitorService
 from controller.app.repositories.configuration_repository import ConfigurationRepository
 from controller.app.repositories.device_repository import DeviceRepository
 from controller.app.services.configuration_service import ConfigurationService
@@ -101,24 +102,39 @@ def create_app(config: ControllerConfig | None = None) -> FastAPI:
             timeout_seconds=resolved_config.grpc_timeout_seconds,
         )
 
-        application.state.config = resolved_config
-        application.state.database = database
-        application.state.device_service = DeviceService(device_repo, grpc_client)
-        application.state.configuration_service = ConfigurationService(
+        configuration_service = ConfigurationService(
             device_repo,
             config_repo,
             grpc_client,
         )
+        health_monitor = HealthMonitorService(
+            device_repository=device_repo,
+            configuration_service=configuration_service,
+            grpc_client=grpc_client,
+            interval_seconds=resolved_config.health_check_interval_seconds,
+            failure_threshold=resolved_config.health_check_failure_threshold,
+        )
+
+        application.state.config = resolved_config
+        application.state.database = database
+        application.state.device_service = DeviceService(device_repo, grpc_client)
+        application.state.configuration_service = configuration_service
+        application.state.health_monitor = health_monitor
+
+        await health_monitor.start()
 
         logger.info(
-            "Controller initialized (db=%s, device_grpc_port=%s, grpc_timeout=%.1fs)",
+            "Controller initialized (db=%s, device_grpc_port=%s, grpc_timeout=%.1fs, monitor_interval=%.1fs, failure_threshold=%s)",
             resolved_config.database_path,
             resolved_config.device_grpc_port,
             resolved_config.grpc_timeout_seconds,
+            resolved_config.health_check_interval_seconds,
+            resolved_config.health_check_failure_threshold,
         )
         try:
             yield
         finally:
+            await health_monitor.stop()
             database.close()
             logger.info("Controller shutdown complete.")
 

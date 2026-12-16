@@ -11,12 +11,14 @@ from controller.app.models.controller import (
     DeviceConfigurationRecord,
     DeviceDetailRecord,
     DeviceListItemRecord,
+    DeviceMonitoringTarget,
     DeviceRecord,
     DeviceStatusHistoryRecord,
     DeviceSyncStateRecord,
     HEALTH_STATUS_OFFLINE,
     HEALTH_STATUS_ONLINE,
     HEALTH_STATUS_UNKNOWN,
+    HealthTransitionRecord,
     SYNC_STATUS_IN_SYNC,
     SYNC_STATUS_OUT_OF_SYNC,
     SYNC_STATUS_PENDING,
@@ -305,16 +307,161 @@ class DeviceRepository:
             logger.error("Database error reading status history: %s", exc)
             raise DatabaseError("Failed to fetch device status history.") from exc
 
+        history: list[DeviceStatusHistoryRecord] = []
+        prior_status: str | None = None
+        for row in rows:
+            current_status = row["status"]
+            history.append(
+                DeviceStatusHistoryRecord(
+                    id=int(row["id"]),
+                    device_record_id=int(row["device_record_id"]),
+                    status=current_status,
+                    changed_at=row["changed_at"],
+                    reason=row["reason"],
+                    previous_status=prior_status,
+                )
+            )
+            prior_status = current_status
+        return history
+
+    def list_devices_for_monitoring(self) -> list[DeviceMonitoringTarget]:
+        """Fetch all registered devices along with current health, sync state, and version."""
+        try:
+            with self._db.read_connection() as conn:
+                rows = conn.execute(
+                    """
+                    SELECT
+                        d.id,
+                        d.device_id,
+                        d.management_ip,
+                        COALESCE(s.sync_status, ?) AS sync_status,
+                        COALESCE(c.config_version, 0) AS config_version,
+                        COALESCE(
+                            (
+                                SELECT h.status
+                                FROM device_status_history h
+                                WHERE h.device_record_id = d.id
+                                ORDER BY h.id DESC
+                                LIMIT 1
+                            ),
+                            ?
+                        ) AS health_status
+                    FROM devices d
+                    LEFT JOIN device_sync_state s ON s.device_record_id = d.id
+                    LEFT JOIN device_configurations c ON c.device_record_id = d.id
+                    ORDER BY d.id ASC;
+                    """,
+                    (SYNC_STATUS_PENDING, HEALTH_STATUS_UNKNOWN),
+                ).fetchall()
+        except sqlite3.Error as exc:
+            logger.error("Database error listing devices for monitoring: %s", exc)
+            raise DatabaseError("Failed to list devices for health monitoring.") from exc
+
         return [
-            DeviceStatusHistoryRecord(
+            DeviceMonitoringTarget(
                 id=int(row["id"]),
-                device_record_id=int(row["device_record_id"]),
-                status=row["status"],
-                changed_at=row["changed_at"],
-                reason=row["reason"],
+                device_id=row["device_id"],
+                management_ip=row["management_ip"],
+                health_status=row["health_status"],
+                sync_status=row["sync_status"],
+                config_version=int(row["config_version"]),
             )
             for row in rows
         ]
+
+    def get_health_status(self, record_id: int) -> str | None:
+        """Return the latest recorded health status for a device, or None if missing."""
+        try:
+            with self._db.read_connection() as conn:
+                exists = conn.execute(
+                    "SELECT id FROM devices WHERE id = ?;",
+                    (record_id,),
+                ).fetchone()
+                if exists is None:
+                    return None
+                row = conn.execute(
+                    """
+                    SELECT status
+                    FROM device_status_history
+                    WHERE device_record_id = ?
+                    ORDER BY id DESC
+                    LIMIT 1;
+                    """,
+                    (record_id,),
+                ).fetchone()
+        except sqlite3.Error as exc:
+            logger.error("Database error reading health status: %s", exc)
+            raise DatabaseError("Failed to fetch device health status.") from exc
+
+        return row["status"] if row is not None else HEALTH_STATUS_UNKNOWN
+
+    def record_health_status_transition(
+        self,
+        record_id: int,
+        new_status: str,
+        reason: str,
+    ) -> HealthTransitionRecord | None:
+        """Atomically record a status transition in device_status_history if status changed."""
+        now = utc_now_iso()
+        try:
+            with self._db.transaction() as conn:
+                exists = conn.execute(
+                    "SELECT id FROM devices WHERE id = ?;",
+                    (record_id,),
+                ).fetchone()
+                if exists is None:
+                    return None
+
+                latest_row = conn.execute(
+                    """
+                    SELECT status
+                    FROM device_status_history
+                    WHERE device_record_id = ?
+                    ORDER BY id DESC
+                    LIMIT 1;
+                    """,
+                    (record_id,),
+                ).fetchone()
+                previous_status = (
+                    latest_row["status"] if latest_row is not None else HEALTH_STATUS_UNKNOWN
+                )
+
+                if previous_status == new_status:
+                    return HealthTransitionRecord(
+                        device_record_id=record_id,
+                        previous_status=previous_status,
+                        new_status=new_status,
+                        changed_at=now,
+                        changed=False,
+                    )
+
+                formatted_reason = f"{previous_status} -> {new_status}: {reason}"
+                conn.execute(
+                    """
+                    INSERT INTO device_status_history (
+                        device_record_id,
+                        status,
+                        changed_at,
+                        reason
+                    )
+                    VALUES (?, ?, ?, ?);
+                    """,
+                    (record_id, new_status, now, formatted_reason),
+                )
+                conn.execute(
+                    "UPDATE devices SET updated_at = ? WHERE id = ?;",
+                    (now, record_id),
+                )
+                return HealthTransitionRecord(
+                    device_record_id=record_id,
+                    previous_status=previous_status,
+                    new_status=new_status,
+                    changed_at=now,
+                    changed=True,
+                )
+        except sqlite3.Error as exc:
+            logger.error("Database error recording health transition: %s", exc)
+            raise DatabaseError("Failed to record device health status transition.") from exc
 
     def touch_device_updated_at(self, record_id: int) -> DeviceDetailRecord | None:
         """Refresh updated_at metadata timestamp without altering immutable identity fields."""

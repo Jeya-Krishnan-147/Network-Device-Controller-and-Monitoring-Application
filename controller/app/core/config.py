@@ -13,6 +13,8 @@ DEFAULT_LOG_LEVEL = "INFO"
 DEFAULT_HOST = "0.0.0.0"
 DEFAULT_PORT = 8000
 DEFAULT_DEVICE_GRPC_PORT = 50051
+DEFAULT_HEALTH_CHECK_INTERVAL_SECONDS = 60.0
+DEFAULT_HEALTH_CHECK_FAILURE_THRESHOLD = 2
 
 
 def _parse_int(name: str, raw_value: str, minimum: int, maximum: int) -> int:
@@ -47,6 +49,8 @@ class ControllerConfig:
     host: str = DEFAULT_HOST
     port: int = DEFAULT_PORT
     device_grpc_port: int = DEFAULT_DEVICE_GRPC_PORT
+    health_check_interval_seconds: float = DEFAULT_HEALTH_CHECK_INTERVAL_SECONDS
+    health_check_failure_threshold: int = DEFAULT_HEALTH_CHECK_FAILURE_THRESHOLD
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> "ControllerConfig":
@@ -81,6 +85,22 @@ class ControllerConfig:
             "DEVICE_GRPC_PORT", raw_device_port, minimum=1, maximum=65535
         )
 
+        raw_interval = source.get(
+            "HEALTH_CHECK_INTERVAL_SECONDS",
+            str(DEFAULT_HEALTH_CHECK_INTERVAL_SECONDS),
+        ).strip()
+        health_check_interval_seconds = _parse_positive_float(
+            "HEALTH_CHECK_INTERVAL_SECONDS", raw_interval
+        )
+
+        raw_threshold = source.get(
+            "HEALTH_CHECK_FAILURE_THRESHOLD",
+            str(DEFAULT_HEALTH_CHECK_FAILURE_THRESHOLD),
+        ).strip()
+        health_check_failure_threshold = _parse_int(
+            "HEALTH_CHECK_FAILURE_THRESHOLD", raw_threshold, minimum=1, maximum=100
+        )
+
         return cls(
             database_path=Path(raw_db_path),
             grpc_timeout_seconds=grpc_timeout_seconds,
@@ -88,4 +108,6 @@ class ControllerConfig:
             host=host,
             port=port,
             device_grpc_port=device_grpc_port,
+            health_check_interval_seconds=health_check_interval_seconds,
+            health_check_failure_threshold=health_check_failure_threshold,
         )

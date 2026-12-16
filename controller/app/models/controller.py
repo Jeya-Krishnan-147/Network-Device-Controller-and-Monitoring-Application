@@ -81,6 +81,30 @@ class DeviceStatusHistoryRecord:
     status: str
     changed_at: str
     reason: str | None
+    previous_status: str | None = None
+
+
+@dataclass(frozen=True)
+class DeviceMonitoringTarget:
+    """Projection of registered device state required by the health monitor."""
+
+    id: int
+    device_id: str
+    management_ip: str
+    health_status: str
+    sync_status: str
+    config_version: int
+
+
+@dataclass(frozen=True)
+class HealthTransitionRecord:
+    """Outcome of recording a device health status transition."""
+
+    device_record_id: int
+    previous_status: str
+    new_status: str
+    changed_at: str
+    changed: bool
 
 
 @dataclass(frozen=True)
