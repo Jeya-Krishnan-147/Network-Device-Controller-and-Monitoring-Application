@@ -30,12 +30,26 @@ class DesiredConfigurationPayload(BaseModel):
     last_config_update: str | None = None
 
 
+class DeviceAppliedConfigurationPayload(BaseModel):
+    """Serializable representation of the live configuration applied on a device."""
+
+    device_name: str | None = None
+    mac_address: str | None = None
+    ssid: str | None = None
+    vlan_id: int | None = None
+    location: str | None = None
+    device_type: str | None = None
+    config_version: int = 0
+
+
 class DesiredConfigurationResponse(BaseModel):
     """Response returned by GET /api/devices/{id}/config."""
 
     device_record_id: int
     device_id: str
-    configuration: DesiredConfigurationPayload
+    controller_configuration: DesiredConfigurationPayload
+    device_configuration: DeviceAppliedConfigurationPayload | None = None
+    device_reachable: bool
     sync_status: str
     last_sync_attempt: str | None = None
     last_successful_sync: str | None = None

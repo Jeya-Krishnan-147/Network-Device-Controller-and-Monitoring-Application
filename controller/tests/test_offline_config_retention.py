@@ -107,8 +107,10 @@ def test_single_update_while_offline_retains_config_and_returns_200_nonblocking(
 
             stored = client.get(f"/api/devices/{rec_id}/config").json()
             assert stored["sync_status"] == SYNC_STATUS_OUT_OF_SYNC
-            assert stored["configuration"]["device_name"] == "AP-Offline-1"
-            assert stored["configuration"]["config_version"] == 1
+            assert stored["controller_configuration"]["device_name"] == "AP-Offline-1"
+            assert stored["controller_configuration"]["config_version"] == 1
+            assert stored["device_configuration"] is None
+            assert stored["device_reachable"] is False
     finally:
         server.stop(grace=1.0)
         repo.close()
@@ -326,11 +328,13 @@ def test_offline_updates_survive_controller_restart_and_sync_after_device_recove
         with TestClient(create_app(ctrl_cfg)) as client2:
             retained = client2.get(f"/api/devices/{rec_id}/config").json()
             assert retained["sync_status"] == SYNC_STATUS_OUT_OF_SYNC
-            assert retained["configuration"]["config_version"] == 4
-            assert retained["configuration"]["device_name"] == "EX-1"
-            assert retained["configuration"]["location"] == "West"
-            assert retained["configuration"]["mac_address"] == "AA:11:BB:22:CC:33"
-            assert retained["configuration"]["vlan_id"] == 88
+            assert retained["controller_configuration"]["config_version"] == 4
+            assert retained["controller_configuration"]["device_name"] == "EX-1"
+            assert retained["controller_configuration"]["location"] == "West"
+            assert retained["controller_configuration"]["mac_address"] == "AA:11:BB:22:CC:33"
+            assert retained["controller_configuration"]["vlan_id"] == 88
+            assert retained["device_configuration"] is None
+            assert retained["device_reachable"] is False
 
             # Phase C: Bring device back online -> restarted controller auto-syncs v4
             repo2, server2, _ = _start_sim_device(dev_db, device_id="DEV-RESTART-01", port=port)

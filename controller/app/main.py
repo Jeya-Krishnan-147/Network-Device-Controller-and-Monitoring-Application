@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 import logging
 
 from fastapi import FastAPI, Request, status
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from controller.app.api.routes.configurations import router as configurations_router
@@ -85,10 +86,11 @@ def _register_exception_handlers(app: FastAPI) -> None:
 
 def create_app(config: ControllerConfig | None = None) -> FastAPI:
     """Build and configure the FastAPI controller application."""
+    startup_config = config or ControllerConfig.from_env()
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
-        resolved_config = config or ControllerConfig.from_env()
+        resolved_config = startup_config
         configure_logging(resolved_config.log_level)
         logger = logging.getLogger("controller.main")
 
@@ -143,6 +145,14 @@ def create_app(config: ControllerConfig | None = None) -> FastAPI:
         description="Central FastAPI controller managing simulated WLAN devices over gRPC.",
         version="0.4.0",
         lifespan=lifespan,
+    )
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(startup_config.cors_origins),
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "Authorization", "Accept"],
     )
 
     _register_exception_handlers(application)

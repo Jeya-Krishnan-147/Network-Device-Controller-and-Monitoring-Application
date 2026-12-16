@@ -6,7 +6,7 @@ import threading
 from typing import Any
 
 from controller.app.core.exceptions import DeviceCommunicationError, DeviceNotFoundError
-from controller.app.grpc.device_client import GrpcDeviceClient
+from controller.app.grpc.device_client import GrpcDeviceClient, RemoteDeviceConfiguration
 from controller.app.models.controller import (
     CONFIG_FIELD_NAMES,
     DeviceConfigurationRecord,
@@ -30,7 +30,9 @@ class DesiredConfigurationView:
 
     device_record_id: int
     device_id: str
-    configuration: DeviceConfigurationRecord
+    controller_configuration: DeviceConfigurationRecord
+    device_configuration: RemoteDeviceConfiguration | None
+    device_reachable: bool
     sync_state: DeviceSyncStateRecord
 
 
@@ -71,14 +73,38 @@ class ConfigurationService:
             return lock
 
     def get_desired_configuration(self, device_record_id: int) -> DesiredConfigurationView:
-        """Retrieve the controller's desired configuration for a registered device."""
+        """Retrieve controller desired configuration and live device applied configuration."""
         detail = self._device_repo.get_device_detail(device_record_id)
         if detail is None:
             raise DeviceNotFoundError(f"Device with ID {device_record_id} was not found.")
+
+        device_configuration: RemoteDeviceConfiguration | None = None
+        device_reachable = False
+        try:
+            device_configuration = self._grpc_client.get_configuration(
+                detail.device.management_ip
+            )
+            device_reachable = True
+        except DeviceCommunicationError as exc:
+            logger.warning(
+                "Unable to retrieve live configuration from device %s (%s): %s",
+                detail.device.device_id,
+                detail.device.management_ip,
+                exc,
+            )
+        except Exception:
+            logger.exception(
+                "Unexpected error retrieving live configuration from device %s (%s).",
+                detail.device.device_id,
+                detail.device.management_ip,
+            )
+
         return DesiredConfigurationView(
             device_record_id=detail.device.id,
             device_id=detail.device.device_id,
-            configuration=detail.configuration,
+            controller_configuration=detail.configuration,
+            device_configuration=device_configuration,
+            device_reachable=device_reachable,
             sync_state=detail.sync_state,
         )
 

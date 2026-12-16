@@ -229,7 +229,9 @@ def test_configuration_lifecycle_partial_updates_validation_and_failure_retentio
             # Initial GET /config
             init_cfg = client.get(f"/api/devices/{rec_id}/config")
             assert init_cfg.status_code == 200
-            assert init_cfg.json()["configuration"]["config_version"] == 0
+            assert init_cfg.json()["controller_configuration"]["config_version"] == 0
+            assert init_cfg.json()["device_configuration"]["config_version"] == 0
+            assert init_cfg.json()["device_reachable"] is True
             assert init_cfg.json()["sync_status"] == "PENDING"
 
             # Validation checks: empty payload, empty string, invalid VLAN, invalid MAC, immutable IP
@@ -323,8 +325,10 @@ def test_configuration_lifecycle_partial_updates_validation_and_failure_retentio
 
             retained = client.get(f"/api/devices/{rec_id}/config").json()
             assert retained["sync_status"] == "OUT_OF_SYNC"
-            assert retained["configuration"]["config_version"] == 3
-            assert retained["configuration"]["ssid"] == "Updated-While-Down"
+            assert retained["controller_configuration"]["config_version"] == 3
+            assert retained["controller_configuration"]["ssid"] == "Updated-While-Down"
+            assert retained["device_configuration"] is None
+            assert retained["device_reachable"] is False
             assert retained["last_error"] is not None
             assert client.get("/api/summary").json()["out_of_sync_devices"] == 1
 

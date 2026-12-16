@@ -15,6 +15,7 @@ DEFAULT_PORT = 8000
 DEFAULT_DEVICE_GRPC_PORT = 50051
 DEFAULT_HEALTH_CHECK_INTERVAL_SECONDS = 60.0
 DEFAULT_HEALTH_CHECK_FAILURE_THRESHOLD = 2
+DEFAULT_CORS_ORIGINS: tuple[str, ...] = ()
 
 
 def _parse_int(name: str, raw_value: str, minimum: int, maximum: int) -> int:
@@ -51,6 +52,7 @@ class ControllerConfig:
     device_grpc_port: int = DEFAULT_DEVICE_GRPC_PORT
     health_check_interval_seconds: float = DEFAULT_HEALTH_CHECK_INTERVAL_SECONDS
     health_check_failure_threshold: int = DEFAULT_HEALTH_CHECK_FAILURE_THRESHOLD
+    cors_origins: tuple[str, ...] = DEFAULT_CORS_ORIGINS
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> "ControllerConfig":
@@ -101,6 +103,17 @@ class ControllerConfig:
             "HEALTH_CHECK_FAILURE_THRESHOLD", raw_threshold, minimum=1, maximum=100
         )
 
+        raw_cors_origins = source.get("CORS_ORIGINS", "")
+        cors_origins = tuple(
+            origin.strip()
+            for origin in raw_cors_origins.split(",")
+            if origin.strip()
+        )
+        if "*" in cors_origins:
+            raise ControllerConfigError(
+                "Wildcard '*' is not permitted in CORS_ORIGINS; specify explicit origins."
+            )
+
         return cls(
             database_path=Path(raw_db_path),
             grpc_timeout_seconds=grpc_timeout_seconds,
@@ -110,4 +123,5 @@ class ControllerConfig:
             device_grpc_port=device_grpc_port,
             health_check_interval_seconds=health_check_interval_seconds,
             health_check_failure_threshold=health_check_failure_threshold,
+            cors_origins=cors_origins,
         )

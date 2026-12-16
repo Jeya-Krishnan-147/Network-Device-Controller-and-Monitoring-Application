@@ -2,8 +2,12 @@
 
 from fastapi import Request
 
+from controller.app.grpc.device_client import RemoteDeviceConfiguration
 from controller.app.models.controller import DeviceConfigurationRecord, DeviceDetailRecord
-from controller.app.schemas.configuration import DesiredConfigurationPayload
+from controller.app.schemas.configuration import (
+    DesiredConfigurationPayload,
+    DeviceAppliedConfigurationPayload,
+)
 from controller.app.schemas.device import DeviceDetailResponse, DeviceSyncStateResponse
 from controller.app.services.configuration_service import ConfigurationService
 from controller.app.services.device_service import DeviceService
@@ -30,6 +34,24 @@ def to_desired_config_payload(cfg: DeviceConfigurationRecord) -> DesiredConfigur
         device_type=cfg.device_type,
         config_version=cfg.config_version,
         last_config_update=cfg.last_config_update,
+    )
+
+
+def to_device_applied_config_payload(
+    cfg: RemoteDeviceConfiguration,
+) -> DeviceAppliedConfigurationPayload:
+    """Map live device gRPC configuration response to Pydantic schema."""
+    resolved_version = (
+        cfg.applied_version if cfg.applied_version is not None else cfg.config_version
+    )
+    return DeviceAppliedConfigurationPayload(
+        device_name=cfg.device_name,
+        mac_address=cfg.mac_address,
+        ssid=cfg.ssid,
+        vlan_id=cfg.vlan_id,
+        location=cfg.location,
+        device_type=cfg.device_type,
+        config_version=resolved_version,
     )
 
 

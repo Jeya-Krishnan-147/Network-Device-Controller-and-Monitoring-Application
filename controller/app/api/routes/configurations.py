@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends
 from controller.app.api.dependencies import (
     get_configuration_service,
     to_desired_config_payload,
+    to_device_applied_config_payload,
 )
 from controller.app.schemas.configuration import (
     ConfigurationUpdateRequest,
@@ -20,7 +21,7 @@ router = APIRouter(prefix="/api/devices", tags=["Configurations"])
 @router.get(
     "/{device_record_id}/config",
     response_model=DesiredConfigurationResponse,
-    summary="Get controller desired configuration for a device",
+    summary="Get controller desired configuration and live device configuration",
 )
 def get_desired_configuration(
     device_record_id: int,
@@ -30,7 +31,13 @@ def get_desired_configuration(
     return DesiredConfigurationResponse(
         device_record_id=view.device_record_id,
         device_id=view.device_id,
-        configuration=to_desired_config_payload(view.configuration),
+        controller_configuration=to_desired_config_payload(view.controller_configuration),
+        device_configuration=(
+            to_device_applied_config_payload(view.device_configuration)
+            if view.device_configuration is not None
+            else None
+        ),
+        device_reachable=view.device_reachable,
         sync_status=view.sync_state.sync_status,
         last_sync_attempt=view.sync_state.last_sync_attempt,
         last_successful_sync=view.sync_state.last_successful_sync,

@@ -157,8 +157,9 @@ Every call opens a channel to `<management_ip>:<port>`, enforces `GRPC_TIMEOUT_S
 | `GET` | `/api/devices/{id}` | Device details and desired configuration |
 | `PUT` | `/api/devices/{id}` | Update allowed non-identity metadata |
 | `DELETE` | `/api/devices/{id}` | Remove device and cascade controller records |
-| `GET` | `/api/devices/{id}/config` | Read controller desired configuration |
+| `GET` | `/api/devices/{id}/config` | Read controller desired configuration and live device applied configuration |
 | `PUT` | `/api/devices/{id}/config` | Update desired config and push over gRPC |
+| `GET` | `/api/devices/{id}/history` | Retrieve device health status transition history |
 | `GET` | `/api/summary` | Aggregate device health and sync summary |
 
 Interactive OpenAPI / Swagger UI is served at `/docs` and schema JSON at `/openapi.json`.
@@ -175,6 +176,9 @@ Interactive OpenAPI / Swagger UI is served at `/docs` and schema JSON at `/opena
 | `CONTROLLER_HOST` | `0.0.0.0` | Bind host for Uvicorn. |
 | `CONTROLLER_PORT` | `8000` | Listen port for FastAPI/Uvicorn. |
 | `DEVICE_GRPC_PORT` | `50051` | Default gRPC port used when connecting to `<management_ip>:<port>`. |
+| `HEALTH_CHECK_INTERVAL_SECONDS` | `60` | Periodic gRPC `Echo` monitoring interval in seconds. |
+| `HEALTH_CHECK_FAILURE_THRESHOLD` | `2` | Consecutive `Echo` failures required to mark a device `OFFLINE`. |
+| `CORS_ORIGINS` | *(empty)* | Comma-separated list of allowed CORS origins for frontend requests. |
 
 ---
 
