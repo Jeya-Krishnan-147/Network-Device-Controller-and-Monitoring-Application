@@ -1,122 +1,107 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useEffect, useState } from 'react';
+import { NAV_ITEMS } from './utils/dashboardUtils.js';
+import { useOverviewDashboard } from './hooks/useOverviewDashboard.js';
+import DashboardLayout from './layouts/DashboardLayout.jsx';
+import OverviewPage from './pages/OverviewPage.jsx';
 
-function App() {
-  const [count, setCount] = useState(0)
+const VALID_ROUTES = new Set(NAV_ITEMS.map((item) => item.id));
 
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+const SECTION_DESCRIPTIONS = {
+  devices: {
+    title: 'Devices',
+    subtitle: 'Device onboarding, inventory listing, and management',
+    note: 'The Devices management view will be implemented in the next frontend milestone. All device onboarding and CRUD actions continue to operate through the FastAPI controller REST API.',
+  },
+  configuration: {
+    title: 'Configuration',
+    subtitle: 'Desired vs live device configuration editing',
+    note: 'The Configuration editor view will be implemented in the next frontend milestone.',
+  },
+  synchronization: {
+    title: 'Synchronization',
+    subtitle: 'Configuration push tracking and drift diagnostics',
+    note: 'The Synchronization workspace will be implemented in the next frontend milestone.',
+  },
+  health: {
+    title: 'Health',
+    subtitle: 'Echo health monitoring and transition history',
+    note: 'The Health monitoring and status-history view will be implemented in the next frontend milestone.',
+  },
+};
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+function readRouteFromHash() {
+  if (typeof window === 'undefined') {
+    return 'overview';
+  }
+  const raw = window.location.hash.replace(/^#\/?/, '').trim().toLowerCase();
+  return VALID_ROUTES.has(raw) ? raw : 'overview';
 }
 
-export default App
+function SectionPlaceholder({ route, onBackToOverview }) {
+  const info = SECTION_DESCRIPTIONS[route] || SECTION_DESCRIPTIONS.devices;
+
+  return (
+    <div className="placeholder-page">
+      <header className="dashboard-header">
+        <div className="dashboard-header-titles">
+          <h1 className="dashboard-title">{info.title}</h1>
+          <p className="dashboard-subtitle">{info.subtitle}</p>
+        </div>
+      </header>
+
+      <section className="placeholder-card">
+        <span className="placeholder-badge">Navigation Ready</span>
+        <h2>{info.title} Section</h2>
+        <p>{info.note}</p>
+        <button
+          type="button"
+          className="primary-action-btn"
+          onClick={onBackToOverview}
+        >
+          Back to Overview
+        </button>
+      </section>
+    </div>
+  );
+}
+
+export default function App() {
+  const [activeRoute, setActiveRoute] = useState(readRouteFromHash);
+  const dashboard = useOverviewDashboard();
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      setActiveRoute(readRouteFromHash());
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
+
+  const navigate = (route) => {
+    const target = VALID_ROUTES.has(route) ? route : 'overview';
+    setActiveRoute(target);
+    if (typeof window !== 'undefined') {
+      const nextHash = `#/${target}`;
+      if (window.location.hash !== nextHash) {
+        window.location.hash = nextHash;
+      }
+    }
+  };
+
+  return (
+    <DashboardLayout
+      activeRoute={activeRoute}
+      onNavigate={navigate}
+      controllerOnline={dashboard.controllerOnline}
+    >
+      {activeRoute === 'overview' ? (
+        <OverviewPage dashboard={dashboard} onNavigate={navigate} />
+      ) : (
+        <SectionPlaceholder
+          route={activeRoute}
+          onBackToOverview={() => navigate('overview')}
+        />
+      )}
+    </DashboardLayout>
+  );
+}
