@@ -1,46 +1,193 @@
-# ==============================================================================
-# Docker Compose Skeleton - Network Device Controller and Monitoring Application
-# ==============================================================================
-# NOTE: This file is an unconfigured structural skeleton only.
-# Service definitions, Dockerfiles, ports, static management IPs, subnets, and
-# persistent volume mappings will be finalized in a later development phase.
 
-# services:
-#   controller:
-#     # FastAPI + gRPC client + health monitoring service + SQLite (desired state)
-#     # build: ./controller
-#
-#   frontend:
-#     # React + Vite web interface
-#     # build: ./frontend
-#
-#   device1:
-#     # Simulated network device 1 (independent container, unique DEVICE_ID, static IP, SQLite volume)
-#     # build: ./device
-#
-#   device2:
-#     # Simulated network device 2 (independent container, unique DEVICE_ID, static IP, SQLite volume)
-#     # build: ./device
-#
-#   device3:
-#     # Simulated network device 3 (independent container, unique DEVICE_ID, static IP, SQLite volume)
-#     # build: ./device
-#
-#   device4:
-#     # Simulated network device 4 (independent container, unique DEVICE_ID, static IP, SQLite volume)
-#     # build: ./device
-#
-#   device5:
-#     # Simulated network device 5 (independent container, unique DEVICE_ID, static IP, SQLite volume)
-#     # build: ./device
-#
-# volumes:
-#   # controller_data:
-#   # device1_data:
-#   # device2_data:
-#   # device3_data:
-#   # device4_data:
-#   # device5_data:
-#
-# networks:
-#   # Management network (subnet and static IPs to be assigned in a later phase)
+services:
+  # ==========================================
+  # CONTROLLER SERVICE
+  # ==========================================
+  controller:
+    build:
+      context: .
+      dockerfile: controller/Dockerfile
+
+    image: wlan-controller:latest
+    container_name: wlan-controller
+    restart: unless-stopped
+
+    ports:
+      - "8000:8000"
+
+    environment:
+      CONTROLLER_HOST: ${CONTROLLER_HOST}
+      CONTROLLER_PORT: ${CONTROLLER_PORT}
+      CONTROLLER_DATABASE_PATH: ${CONTROLLER_DATABASE_PATH}
+      CONTROLLER_LOG_LEVEL: ${CONTROLLER_LOG_LEVEL}
+      GRPC_TIMEOUT_SECONDS: ${GRPC_TIMEOUT_SECONDS}
+      DEVICE_GRPC_PORT: ${DEVICE_GRPC_PORT}
+      HEALTH_CHECK_INTERVAL_SECONDS: ${HEALTH_CHECK_INTERVAL_SECONDS}
+      HEALTH_CHECK_FAILURE_THRESHOLD: ${HEALTH_CHECK_FAILURE_THRESHOLD}
+      CORS_ORIGINS: ${CORS_ORIGINS}
+
+    volumes:
+      - controller_data:/data
+
+    networks:
+      wlan_mgmt_net:
+        ipv4_address: 172.20.0.2
+
+  # ==========================================
+  # ACCESS POINT 01
+  # ==========================================
+  ap-01:
+    build:
+      context: .
+      dockerfile: device/Dockerfile
+
+    image: wlan-device:latest
+    container_name: wlan-ap-01
+    restart: unless-stopped
+
+    environment:
+      DEVICE_ID: ${AP_01_DEVICE_ID}
+      MANAGEMENT_IP: ${AP_01_MANAGEMENT_IP}
+      GRPC_PORT: ${GRPC_PORT}
+      DEVICE_DATABASE_PATH: ${DEVICE_DATABASE_PATH}
+      LOG_LEVEL: ${LOG_LEVEL}
+      GRPC_MAX_WORKERS: ${GRPC_MAX_WORKERS}
+
+    volumes:
+      - device1_data:/data
+
+    networks:
+      wlan_mgmt_net:
+        ipv4_address: 172.20.0.11
+
+  # ==========================================
+  # ACCESS POINT 02
+  # ==========================================
+  ap-02:
+    build:
+      context: .
+      dockerfile: device/Dockerfile
+
+    image: wlan-device:latest
+    container_name: wlan-ap-02
+    restart: unless-stopped
+
+    environment:
+      DEVICE_ID: ${AP_02_DEVICE_ID}
+      MANAGEMENT_IP: ${AP_02_MANAGEMENT_IP}
+      GRPC_PORT: ${GRPC_PORT}
+      DEVICE_DATABASE_PATH: ${DEVICE_DATABASE_PATH}
+      LOG_LEVEL: ${LOG_LEVEL}
+      GRPC_MAX_WORKERS: ${GRPC_MAX_WORKERS}
+
+    volumes:
+      - device2_data:/data
+
+    networks:
+      wlan_mgmt_net:
+        ipv4_address: 172.20.0.12
+
+  # ==========================================
+  # ACCESS POINT 03
+  # ==========================================
+  ap-03:
+    build:
+      context: .
+      dockerfile: device/Dockerfile
+
+    image: wlan-device:latest
+    container_name: wlan-ap-03
+    restart: unless-stopped
+
+    environment:
+      DEVICE_ID: ${AP_03_DEVICE_ID}
+      MANAGEMENT_IP: ${AP_03_MANAGEMENT_IP}
+      GRPC_PORT: ${GRPC_PORT}
+      DEVICE_DATABASE_PATH: ${DEVICE_DATABASE_PATH}
+      LOG_LEVEL: ${LOG_LEVEL}
+      GRPC_MAX_WORKERS: ${GRPC_MAX_WORKERS}
+
+    volumes:
+      - device3_data:/data
+
+    networks:
+      wlan_mgmt_net:
+        ipv4_address: 172.20.0.13
+
+  # ==========================================
+  # ACCESS POINT 04
+  # ==========================================
+  ap-04:
+    build:
+      context: .
+      dockerfile: device/Dockerfile
+
+    image: wlan-device:latest
+    container_name: wlan-ap-04
+    restart: unless-stopped
+
+    environment:
+      DEVICE_ID: ${AP_04_DEVICE_ID}
+      MANAGEMENT_IP: ${AP_04_MANAGEMENT_IP}
+      GRPC_PORT: ${GRPC_PORT}
+      DEVICE_DATABASE_PATH: ${DEVICE_DATABASE_PATH}
+      LOG_LEVEL: ${LOG_LEVEL}
+      GRPC_MAX_WORKERS: ${GRPC_MAX_WORKERS}
+
+    volumes:
+      - device4_data:/data
+
+    networks:
+      wlan_mgmt_net:
+        ipv4_address: 172.20.0.14
+
+  # ==========================================
+  # ACCESS POINT 05
+  # ==========================================
+  ap-05:
+    build:
+      context: .
+      dockerfile: device/Dockerfile
+
+    image: wlan-device:latest
+    container_name: wlan-ap-05
+    restart: unless-stopped
+
+    environment:
+      DEVICE_ID: ${AP_05_DEVICE_ID}
+      MANAGEMENT_IP: ${AP_05_MANAGEMENT_IP}
+      GRPC_PORT: ${GRPC_PORT}
+      DEVICE_DATABASE_PATH: ${DEVICE_DATABASE_PATH}
+      LOG_LEVEL: ${LOG_LEVEL}
+      GRPC_MAX_WORKERS: ${GRPC_MAX_WORKERS}
+
+    volumes:
+      - device5_data:/data
+
+    networks:
+      wlan_mgmt_net:
+        ipv4_address: 172.20.0.15
+
+# ==========================================
+# PERSISTENT DATABASE VOLUMES
+# ==========================================
+volumes:
+  controller_data:
+  device1_data:
+  device2_data:
+  device3_data:
+  device4_data:
+  device5_data:
+
+# ==========================================
+# DOCKER NETWORK
+# ==========================================
+networks:
+  wlan_mgmt_net:
+    name: wlan_mgmt_net
+    driver: bridge
+
+    ipam:
+      config:
+        - subnet: 172.20.0.0/24
+          gateway: 172.20.0.1
