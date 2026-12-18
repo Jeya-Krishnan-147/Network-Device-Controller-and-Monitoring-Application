@@ -5,15 +5,11 @@ import DashboardLayout from './layouts/DashboardLayout.jsx';
 import ConfigurationPage from './pages/ConfigurationPage.jsx';
 import DevicesPage from './pages/DevicesPage.jsx';
 import OverviewPage from './pages/OverviewPage.jsx';
+import SynchronizationPage from './pages/SynchronizationPage.jsx';
 
 const VALID_ROUTES = new Set(NAV_ITEMS.map((item) => item.id));
 
 const SECTION_DESCRIPTIONS = {
-  synchronization: {
-    title: 'Synchronization',
-    subtitle: 'Configuration push tracking and drift diagnostics',
-    note: 'The Synchronization workspace will be implemented in the next frontend milestone.',
-  },
   health: {
     title: 'Health',
     subtitle: 'Echo health monitoring and transition history',
@@ -92,6 +88,8 @@ export default function App() {
         <DevicesPage dashboard={dashboard} />
       ) : activeRoute === 'configuration' ? (
         <ConfigurationPage dashboard={dashboard} onNavigate={navigate} />
+      ) : activeRoute === 'synchronization' ? (
+        <SynchronizationPage dashboard={dashboard} onNavigate={navigate} />
       ) : (
         <SectionPlaceholder
           route={activeRoute}

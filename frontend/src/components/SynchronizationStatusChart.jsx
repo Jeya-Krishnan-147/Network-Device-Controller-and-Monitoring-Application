@@ -1,15 +1,21 @@
 import DonutChart from './DonutChart.jsx';
 import { buildSyncDistribution } from '../utils/dashboardUtils.js';
 
-export default function SynchronizationStatusChart({ summary, loading }) {
+export default function SynchronizationStatusChart({
+  summary,
+  loading,
+  title = 'Synchronization Status',
+  subtitle = 'Controller desired vs device applied config',
+  totalLabel = 'Tracked',
+}) {
   const segments = buildSyncDistribution(summary);
 
   return (
     <DonutChart
-      title="Synchronization Status"
-      subtitle="Controller desired vs device applied config"
+      title={title}
+      subtitle={subtitle}
       segments={segments}
-      totalLabel="Tracked"
+      totalLabel={totalLabel}
       emptyMessage="No synchronization records yet"
       loading={loading}
     />

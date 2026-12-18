@@ -3,13 +3,16 @@ import test from 'node:test';
 import {
   AUTO_REFRESH_OPTIONS,
   DEFAULT_REFRESH_SECONDS,
+  buildConfigurationUpdatePayload,
+  buildLastSyncRecencyRows,
   buildStatusDistribution,
   buildSyncDistribution,
   buildVersionDistribution,
-  buildConfigurationUpdatePayload,
   filterConfigurationDevices,
   filterDevices,
+  filterSyncDevices,
   formatDeviceApiError,
+  formatRelativeSyncTime,
   formatTimestamp,
   getHealthBadgeMeta,
   getSyncBadgeMeta,
@@ -328,4 +331,113 @@ test('interpretConfigurationSaveResult and Error reflect online, offline, and 50
   assert.equal(grpcUnreachable.tone, 'warning');
   assert.equal(grpcUnreachable.configVersion, 5);
   assert.match(grpcUnreachable.message, /Out of Sync/);
+});
+
+test('normalizeOverviewDevice preserves sync timestamps and error fields when present', () => {
+  const normalized = normalizeOverviewDevice(
+    {
+      id: 1,
+      device_id: 'AP-01',
+      management_ip: '172.20.0.11',
+      health_status: 'ONLINE',
+      sync_status: 'IN_SYNC',
+      created_at: '2026-12-17T09:00:00Z',
+      updated_at: '2026-12-17T09:05:00Z',
+    },
+    {
+      desired_configuration: {
+        device_name: 'AP-01',
+        config_version: 3,
+        last_config_update: '2026-12-17T09:09:00Z',
+      },
+      sync_state: {
+        sync_status: 'IN_SYNC',
+        last_sync_attempt: '2026-12-17T09:10:00Z',
+        last_successful_sync: '2026-12-17T09:10:00Z',
+        last_error: null,
+      },
+    }
+  );
+
+  assert.equal(normalized.last_sync_attempt, '2026-12-17T09:10:00Z');
+  assert.equal(normalized.last_successful_sync, '2026-12-17T09:10:00Z');
+  assert.equal(normalized.last_config_update, '2026-12-17T09:09:00Z');
+  assert.equal(normalized.last_error, null);
+});
+
+test('filterSyncDevices searches by name, id, IP and filters by sync status', () => {
+  const sample = [
+    { id: 1, device_id: 'AP-01', device_name: 'Lobby-AP', management_ip: '172.20.0.11', sync_status: 'IN_SYNC' },
+    { id: 2, device_id: 'AP-02', device_name: null, management_ip: '172.20.0.12', sync_status: 'PENDING' },
+    { id: 3, device_id: 'AP-03', device_name: 'Lab-AP', management_ip: '172.20.0.13', sync_status: 'OUT_OF_SYNC' },
+  ];
+
+  assert.deepEqual(
+    filterSyncDevices(sample, { searchQuery: '172.20.0.12' }).map((d) => d.id),
+    [2]
+  );
+  assert.deepEqual(
+    filterSyncDevices(sample, { searchQuery: 'lobby' }).map((d) => d.id),
+    [1]
+  );
+  assert.deepEqual(
+    filterSyncDevices(sample, { syncFilter: 'PENDING' }).map((d) => d.id),
+    [2]
+  );
+});
+
+test('formatRelativeSyncTime and buildLastSyncRecencyRows handle valid, older, and missing timestamps', () => {
+  const nowMs = Date.parse('2026-12-18T12:00:00Z');
+
+  assert.deepEqual(formatRelativeSyncTime(null, nowMs), {
+    label: 'Never synced',
+    elapsedMs: null,
+    valid: false,
+  });
+  assert.deepEqual(formatRelativeSyncTime('invalid-date', nowMs), {
+    label: 'Never synced',
+    elapsedMs: null,
+    valid: false,
+  });
+  assert.equal(formatRelativeSyncTime('2026-12-18T11:59:30Z', nowMs).label, 'Just now');
+  assert.equal(formatRelativeSyncTime('2026-12-18T11:55:00Z', nowMs).label, '5 min ago');
+  assert.equal(formatRelativeSyncTime('2026-12-18T10:00:00Z', nowMs).label, '2 hr ago');
+  assert.equal(formatRelativeSyncTime('2026-12-15T12:00:00Z', nowMs).label, '3 days ago');
+
+  const rows = buildLastSyncRecencyRows(
+    [
+      {
+        id: 1,
+        device_id: 'AP-01',
+        device_name: 'AP-01',
+        last_successful_sync: '2026-12-18T11:58:00Z',
+        last_sync_attempt: '2026-12-18T11:59:00Z',
+      },
+      {
+        id: 2,
+        device_id: 'AP-02',
+        device_name: null,
+        last_successful_sync: '2026-12-15T12:00:00Z',
+      },
+      {
+        id: 3,
+        device_id: 'AP-03',
+        device_name: 'AP-03',
+        last_successful_sync: null,
+        last_sync_attempt: '2026-12-18T11:59:30Z',
+      },
+    ],
+    nowMs
+  );
+
+  assert.equal(rows[0].relativeLabel, '2 min ago');
+  assert.equal(rows[0].tone, 'recent');
+  assert.ok(rows[0].barPercent > rows[1].barPercent);
+  assert.equal(rows[1].label, 'AP-02');
+  assert.equal(rows[1].relativeLabel, '3 days ago');
+  assert.equal(rows[1].tone, 'stale');
+  // Must not substitute last_sync_attempt when last_successful_sync is missing
+  assert.equal(rows[2].relativeLabel, 'Never synced');
+  assert.equal(rows[2].barPercent, 0);
+  assert.equal(rows[2].valid, false);
 });

@@ -166,6 +166,10 @@ export function normalizeOverviewDevice(listItem, detailItem = null) {
     sync_status: syncState?.sync_status ?? listItem.sync_status ?? 'PENDING',
     config_version: desired?.config_version ?? 0,
     last_seen: syncState?.last_successful_sync ?? listItem.updated_at ?? listItem.created_at ?? null,
+    last_sync_attempt: syncState?.last_sync_attempt ?? null,
+    last_successful_sync: syncState?.last_successful_sync ?? null,
+    last_error: syncState?.last_error ?? null,
+    last_config_update: desired?.last_config_update ?? null,
     created_at: listItem.created_at,
     updated_at: listItem.updated_at,
   };
@@ -425,4 +429,114 @@ export function interpretConfigurationSaveError(err) {
     title: 'Configuration update failed',
     message: err.message || 'Unable to update device configuration.',
   };
+}
+
+export function filterSyncDevices(
+  devices,
+  { searchQuery = '', syncFilter = 'ALL' } = {}
+) {
+  if (!Array.isArray(devices) || devices.length === 0) {
+    return [];
+  }
+
+  const normalizedQuery = String(searchQuery ?? '').trim().toLowerCase();
+
+  return devices.filter((device) => {
+    if (syncFilter && syncFilter !== 'ALL' && device.sync_status !== syncFilter) {
+      return false;
+    }
+
+    if (!normalizedQuery) {
+      return true;
+    }
+
+    const searchableFields = [
+      device.device_name,
+      device.device_id,
+      device.management_ip,
+    ];
+
+    return searchableFields.some(
+      (field) => field && String(field).toLowerCase().includes(normalizedQuery)
+    );
+  });
+}
+
+export function formatRelativeSyncTime(isoString, nowMs = Date.now()) {
+  if (!isoString) {
+    return { label: 'Never synced', elapsedMs: null, valid: false };
+  }
+
+  const parsedMs = Date.parse(isoString);
+  if (Number.isNaN(parsedMs)) {
+    return { label: 'Never synced', elapsedMs: null, valid: false };
+  }
+
+  const elapsedMs = Math.max(0, nowMs - parsedMs);
+  const seconds = Math.floor(elapsedMs / 1000);
+  if (seconds < 60) {
+    return { label: 'Just now', elapsedMs, valid: true };
+  }
+
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) {
+    return { label: `${minutes} min ago`, elapsedMs, valid: true };
+  }
+
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    return { label: `${hours} hr ago`, elapsedMs, valid: true };
+  }
+
+  const days = Math.floor(hours / 24);
+  return {
+    label: days === 1 ? '1 day ago' : `${days} days ago`,
+    elapsedMs,
+    valid: true,
+  };
+}
+
+export function buildLastSyncRecencyRows(devices, nowMs = Date.now()) {
+  if (!Array.isArray(devices) || devices.length === 0) {
+    return [];
+  }
+
+  return devices.map((device) => {
+    const label = safeText(device.device_name, safeText(device.device_id));
+    const relative = formatRelativeSyncTime(device.last_successful_sync, nowMs);
+
+    if (!relative.valid) {
+      return {
+        id: device.id ?? device.device_id,
+        deviceId: device.device_id,
+        label,
+        lastSuccessfulSync: null,
+        relativeLabel: 'Never synced',
+        barPercent: 0,
+        tone: 'none',
+        valid: false,
+      };
+    }
+
+    const elapsedMinutes = relative.elapsedMs / 60000;
+    const rawPercent = Math.round(100 / (1 + Math.log10(1 + elapsedMinutes / 5)));
+    const barPercent = Math.max(14, Math.min(100, rawPercent));
+    const tone =
+      elapsedMinutes < 60
+        ? 'recent'
+        : elapsedMinutes < 24 * 60
+          ? 'moderate'
+          : 'stale';
+
+    return {
+      id: device.id ?? device.device_id,
+      deviceId: device.device_id,
+      label,
+      lastSuccessfulSync: device.last_successful_sync,
+      relativeLabel: relative.label,
+      barPercent,
+      tone,
+      valid: true,
+    };
+  });
 }
