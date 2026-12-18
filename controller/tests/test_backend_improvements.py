@@ -190,7 +190,8 @@ def test_sync_statuses_remain_pending_in_sync_out_of_sync_only(tmp_path):
         with TestClient(create_app(ctrl_cfg)) as client:
             reg = client.post("/api/devices", json={"management_ip": "127.0.0.1"}).json()
             rec_id = reg["id"]
-            assert reg["sync_state"]["sync_status"] == SYNC_STATUS_PENDING
+            assert reg["sync_state"]["sync_status"] == SYNC_STATUS_IN_SYNC
+            assert client.get("/api/summary").json()["in_sync_devices"] == 1
 
             in_sync = client.put(
                 f"/api/devices/{rec_id}/config",

@@ -96,7 +96,7 @@ def test_onboarding_validation_duplicates_and_no_partial_records(tmp_path):
             assert data["device_id"] == "DEV-ONBOARD-01"
             assert data["management_ip"] == "127.0.0.1"
             assert data["health_status"] == "UNKNOWN"
-            assert data["sync_state"]["sync_status"] == "PENDING"
+            assert data["sync_state"]["sync_status"] == "IN_SYNC"
             assert data["desired_configuration"]["config_version"] == 0
             assert data["desired_configuration"]["ssid"] is None
             assert data["desired_configuration"]["vlan_id"] is None
@@ -171,7 +171,7 @@ def test_device_crud_metadata_immutability_and_summary(tmp_path):
             assert len(listed) == 1
             assert listed[0]["id"] == rec_id
             assert listed[0]["health_status"] == "UNKNOWN"
-            assert listed[0]["sync_status"] == "PENDING"
+            assert listed[0]["sync_status"] == "IN_SYNC"
 
             detail = client.get(f"/api/devices/{rec_id}")
             assert detail.status_code == 200
@@ -201,7 +201,8 @@ def test_device_crud_metadata_immutability_and_summary(tmp_path):
             summary_one = client.get("/api/summary").json()
             assert summary_one["total_devices"] == 1
             assert summary_one["unknown_devices"] == 1
-            assert summary_one["pending_devices"] == 1
+            assert summary_one["in_sync_devices"] == 1
+            assert summary_one["pending_devices"] == 0
 
             deleted = client.delete(f"/api/devices/{rec_id}")
             assert deleted.status_code == 200
@@ -232,7 +233,7 @@ def test_configuration_lifecycle_partial_updates_validation_and_failure_retentio
             assert init_cfg.json()["controller_configuration"]["config_version"] == 0
             assert init_cfg.json()["device_configuration"]["config_version"] == 0
             assert init_cfg.json()["device_reachable"] is True
-            assert init_cfg.json()["sync_status"] == "PENDING"
+            assert init_cfg.json()["sync_status"] == "IN_SYNC"
 
             # Validation checks: empty payload, empty string, invalid VLAN, invalid MAC, immutable IP
             assert client.put(f"/api/devices/{rec_id}/config", json={}).status_code == 422

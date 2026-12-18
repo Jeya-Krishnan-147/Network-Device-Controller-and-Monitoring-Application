@@ -14,6 +14,8 @@ from controller.app.models.controller import (
     DeviceListItemRecord,
     DeviceRecord,
     DeviceStatusHistoryRecord,
+    SYNC_STATUS_IN_SYNC,
+    SYNC_STATUS_OUT_OF_SYNC,
 )
 from controller.app.repositories.device_repository import DeviceRepository
 
@@ -57,25 +59,54 @@ class DeviceService:
                 f"Device with device_id {remote_info.device_id!r} is already registered."
             )
 
-        # Inspect actual device configuration via gRPC without overwriting controller desired state
-        # or invoking ApplyConfiguration during onboarding.
+        # Retrieve and verify live device configuration via gRPC before storing
+        # initial desired state. Do not invoke ApplyConfiguration during onboarding.
         remote_config = self._grpc_client.get_configuration(management_ip)
+        applied_version = remote_config.applied_version
+        verified = (
+            applied_version is not None
+            and isinstance(applied_version, int)
+            and applied_version >= 0
+            and remote_config.config_version == applied_version
+        )
+        initial_version = applied_version if verified else max(0, int(remote_config.config_version or 0))
+        initial_sync_status = SYNC_STATUS_IN_SYNC if verified else SYNC_STATUS_OUT_OF_SYNC
+        initial_error = (
+            None
+            if verified
+            else (
+                "Initial configuration verification failed: device reported inconsistent "
+                f"applied_version={applied_version!r} config_version={remote_config.config_version!r}."
+            )
+        )
+
         logger.info(
-            "Inspected device %s (%s) initial applied_version=%s during onboarding.",
+            "Verified device %s (%s) initial applied_version=%s sync_status=%s during onboarding.",
             remote_info.device_id,
             management_ip,
-            remote_config.applied_version,
+            applied_version,
+            initial_sync_status,
         )
 
         detail = self._device_repo.create_device_with_initial_state(
             device_id=remote_info.device_id,
             management_ip=management_ip,
+            device_name=remote_config.device_name,
+            mac_address=remote_config.mac_address,
+            ssid=remote_config.ssid,
+            vlan_id=remote_config.vlan_id,
+            location=remote_config.location,
+            device_type=remote_config.device_type,
+            config_version=initial_version,
+            initial_sync_status=initial_sync_status,
+            last_error=initial_error,
         )
         logger.info(
-            "Registered device id=%s management_ip=%s record_id=%s",
+            "Registered device id=%s management_ip=%s record_id=%s sync_status=%s",
             detail.device.device_id,
             detail.device.management_ip,
             detail.device.id,
+            detail.sync_state.sync_status,
         )
         return detail
 

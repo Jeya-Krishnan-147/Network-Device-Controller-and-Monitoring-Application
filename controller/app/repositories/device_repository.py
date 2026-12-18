@@ -98,9 +98,21 @@ class DeviceRepository:
         *,
         device_id: str,
         management_ip: str,
+        device_name: str | None = None,
+        mac_address: str | None = None,
+        ssid: str | None = None,
+        vlan_id: int | None = None,
+        location: str | None = None,
+        device_type: str | None = None,
+        config_version: int = 0,
+        initial_sync_status: str = SYNC_STATUS_PENDING,
+        last_error: str | None = None,
     ) -> DeviceDetailRecord:
-        """Atomically insert device identity, initial NULL config, PENDING sync, and UNKNOWN status."""
+        """Atomically insert device identity, initial config, sync state, and UNKNOWN health status."""
         now = utc_now_iso()
+        last_config_update = now if config_version > 0 else None
+        last_sync_attempt = now if initial_sync_status == SYNC_STATUS_IN_SYNC else None
+        last_successful_sync = now if initial_sync_status == SYNC_STATUS_IN_SYNC else None
         try:
             with self._db.transaction() as conn:
                 cursor = conn.execute(
@@ -126,9 +138,20 @@ class DeviceRepository:
                         last_config_update,
                         updated_at
                     )
-                    VALUES (?, NULL, NULL, NULL, NULL, NULL, NULL, 0, NULL, ?);
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                     """,
-                    (record_id, now),
+                    (
+                        record_id,
+                        device_name,
+                        mac_address,
+                        ssid,
+                        vlan_id,
+                        location,
+                        device_type,
+                        config_version,
+                        last_config_update,
+                        now,
+                    ),
                 )
 
                 conn.execute(
@@ -140,9 +163,15 @@ class DeviceRepository:
                         last_successful_sync,
                         last_error
                     )
-                    VALUES (?, ?, NULL, NULL, NULL);
+                    VALUES (?, ?, ?, ?, ?);
                     """,
-                    (record_id, SYNC_STATUS_PENDING),
+                    (
+                        record_id,
+                        initial_sync_status,
+                        last_sync_attempt,
+                        last_successful_sync,
+                        last_error,
+                    ),
                 )
 
                 conn.execute(

@@ -269,10 +269,31 @@ class ConfigurationRepository:
         device_record_id: int,
         *,
         error_message: str,
+        expected_version: int | None = None,
     ) -> DeviceSyncStateRecord:
-        """Mark device synchronization as OUT_OF_SYNC while retaining desired configuration."""
+        """Mark device synchronization as OUT_OF_SYNC unless superseded by a newer version."""
         try:
             with self._db.transaction() as conn:
+                if expected_version is not None:
+                    cfg_row = conn.execute(
+                        "SELECT config_version FROM device_configurations WHERE device_record_id = ?;",
+                        (device_record_id,),
+                    ).fetchone()
+                    if cfg_row is None:
+                        raise DatabaseError("Desired configuration record is missing.")
+                    current_version = int(cfg_row["config_version"])
+                    if current_version != expected_version:
+                        logger.info(
+                            "Skipped marking device_record_id=%s OUT_OF_SYNC for stale version %s; current desired version is %s.",
+                            device_record_id,
+                            expected_version,
+                            current_version,
+                        )
+                        loaded = self.get_configuration_and_sync_state(device_record_id)
+                        if loaded is None:
+                            raise DatabaseError("Configuration record missing.")
+                        return loaded[1]
+
                 cursor = conn.execute(
                     """
                     UPDATE device_sync_state
