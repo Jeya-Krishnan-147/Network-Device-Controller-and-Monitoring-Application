@@ -2,17 +2,13 @@ import { useEffect, useState } from 'react';
 import { NAV_ITEMS } from './utils/dashboardUtils.js';
 import { useOverviewDashboard } from './hooks/useOverviewDashboard.js';
 import DashboardLayout from './layouts/DashboardLayout.jsx';
+import ConfigurationPage from './pages/ConfigurationPage.jsx';
 import DevicesPage from './pages/DevicesPage.jsx';
 import OverviewPage from './pages/OverviewPage.jsx';
 
 const VALID_ROUTES = new Set(NAV_ITEMS.map((item) => item.id));
 
 const SECTION_DESCRIPTIONS = {
-  configuration: {
-    title: 'Configuration',
-    subtitle: 'Desired vs live device configuration editing',
-    note: 'The Configuration editor view will be implemented in the next frontend milestone.',
-  },
   synchronization: {
     title: 'Synchronization',
     subtitle: 'Configuration push tracking and drift diagnostics',
@@ -94,6 +90,8 @@ export default function App() {
         <OverviewPage dashboard={dashboard} onNavigate={navigate} />
       ) : activeRoute === 'devices' ? (
         <DevicesPage dashboard={dashboard} />
+      ) : activeRoute === 'configuration' ? (
+        <ConfigurationPage dashboard={dashboard} onNavigate={navigate} />
       ) : (
         <SectionPlaceholder
           route={activeRoute}

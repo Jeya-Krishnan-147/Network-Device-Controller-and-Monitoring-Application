@@ -115,6 +115,18 @@ export async function deleteDevice(deviceRecordId, { signal } = {}) {
   });
 }
 
+export async function fetchDeviceConfiguration(deviceRecordId, { signal } = {}) {
+  return requestJson(`/api/devices/${deviceRecordId}/config`, { signal });
+}
+
+export async function updateDeviceConfiguration(deviceRecordId, payload, { signal } = {}) {
+  return requestJson(`/api/devices/${deviceRecordId}/config`, {
+    method: 'PUT',
+    body: payload,
+    signal,
+  });
+}
+
 export async function fetchOverviewSnapshot({ signal } = {}) {
   const [controllerOnline, summary, deviceList] = await Promise.all([
     fetchControllerHealth({ signal }),

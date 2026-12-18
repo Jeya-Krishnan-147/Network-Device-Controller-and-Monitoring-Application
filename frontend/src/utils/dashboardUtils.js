@@ -254,3 +254,175 @@ export function formatDeviceApiError(err, fallbackMessage = 'Operation failed.')
   }
   return message;
 }
+
+const MAC_ADDRESS_REGEX = /^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$/;
+
+export function isValidMacAddress(value) {
+  if (typeof value !== 'string') {
+    return false;
+  }
+  return MAC_ADDRESS_REGEX.test(value.trim());
+}
+
+export function filterConfigurationDevices(
+  devices,
+  { searchQuery = '', syncFilter = 'ALL' } = {}
+) {
+  if (!Array.isArray(devices) || devices.length === 0) {
+    return [];
+  }
+
+  const normalizedQuery = String(searchQuery ?? '').trim().toLowerCase();
+
+  return devices.filter((device) => {
+    if (syncFilter && syncFilter !== 'ALL' && device.sync_status !== syncFilter) {
+      return false;
+    }
+
+    if (!normalizedQuery) {
+      return true;
+    }
+
+    const searchableFields = [device.device_name, device.device_id, device.ssid];
+    return searchableFields.some(
+      (field) => field && String(field).toLowerCase().includes(normalizedQuery)
+    );
+  });
+}
+
+export function validateConfigurationForm(formValues, existingConfig = null) {
+  const errors = {};
+
+  const deviceName = String(formValues?.device_name ?? '').trim();
+  if (!deviceName) {
+    errors.device_name = 'Device Name is required.';
+  }
+
+  const ssid = String(formValues?.ssid ?? '').trim();
+  if (!ssid) {
+    errors.ssid = 'SSID is required.';
+  }
+
+  const vlanRaw = String(formValues?.vlan_id ?? '').trim();
+  if (!vlanRaw) {
+    errors.vlan_id = 'VLAN ID is required.';
+  } else if (!/^\d+$/.test(vlanRaw)) {
+    errors.vlan_id = 'VLAN ID must be a whole number between 1 and 4094.';
+  } else {
+    const vlanNum = Number(vlanRaw);
+    if (vlanNum < 1 || vlanNum > 4094) {
+      errors.vlan_id = 'VLAN ID must be between 1 and 4094.';
+    }
+  }
+
+  const macAddress = String(formValues?.mac_address ?? '').trim();
+  if (!macAddress) {
+    errors.mac_address = 'MAC Address is required.';
+  } else if (!isValidMacAddress(macAddress)) {
+    errors.mac_address = 'MAC Address must follow standard format (e.g. AA:BB:CC:DD:EE:FF).';
+  }
+
+  const location = String(formValues?.location ?? '').trim();
+  if (!location && existingConfig?.location) {
+    errors.location = 'Location cannot be cleared once set (enter a non-empty value).';
+  }
+
+  const deviceType = String(formValues?.device_type ?? '').trim();
+  if (!deviceType && existingConfig?.device_type) {
+    errors.device_type = 'Device Type cannot be cleared once set (enter a non-empty value).';
+  }
+
+  return {
+    errors,
+    hasErrors: Object.keys(errors).length > 0,
+  };
+}
+
+export function buildConfigurationUpdatePayload(formValues) {
+  const payload = {
+    device_name: String(formValues?.device_name ?? '').trim(),
+    ssid: String(formValues?.ssid ?? '').trim(),
+    vlan_id: Number(String(formValues?.vlan_id ?? '').trim()),
+    mac_address: String(formValues?.mac_address ?? '').trim(),
+  };
+
+  const location = String(formValues?.location ?? '').trim();
+  if (location) {
+    payload.location = location;
+  }
+
+  const deviceType = String(formValues?.device_type ?? '').trim();
+  if (deviceType) {
+    payload.device_type = deviceType;
+  }
+
+  return payload;
+}
+
+export function interpretConfigurationSaveResult(outcome) {
+  const version = outcome?.config_version ?? outcome?.configuration?.config_version ?? null;
+  const versionTag = version !== null && version !== undefined ? `v${version}` : '';
+  const syncStatus = outcome?.sync_status ?? 'PENDING';
+
+  if (outcome?.applied && syncStatus === 'IN_SYNC') {
+    return {
+      tone: 'success',
+      title: 'Configuration saved and applied',
+      message:
+        outcome.message ||
+        `Configuration ${versionTag} saved and applied to device successfully.`,
+      syncStatus,
+      configVersion: version,
+    };
+  }
+
+  return {
+    tone: 'warning',
+    title:
+      syncStatus === 'OUT_OF_SYNC'
+        ? 'Configuration saved (device offline or not synchronized)'
+        : 'Configuration saved (synchronization pending)',
+    message:
+      outcome?.message ||
+      `Desired configuration ${versionTag} saved on controller with status ${syncStatus}.`,
+    syncStatus,
+    configVersion: version,
+  };
+}
+
+export function interpretConfigurationSaveError(err) {
+  if (!err) {
+    return {
+      tone: 'error',
+      title: 'Configuration update failed',
+      message: 'An unexpected error occurred while saving configuration.',
+    };
+  }
+
+  if (err.status === 502) {
+    const syncStatus = err.data?.sync_status ?? 'OUT_OF_SYNC';
+    const version = err.data?.config_version;
+    const versionLabel = version !== null && version !== undefined ? ` (v${version})` : '';
+    return {
+      tone: 'warning',
+      title: `Desired configuration${versionLabel} saved, device unreachable`,
+      message: `${err.message} Controller retained the desired configuration (${getSyncBadgeMeta(syncStatus).label}).`,
+      syncStatus,
+      configVersion: version ?? null,
+    };
+  }
+
+  if (err.status === 422) {
+    return {
+      tone: 'error',
+      title: 'Validation error',
+      message: err.message || 'One or more configuration fields failed backend validation.',
+    };
+  }
+
+  return {
+    tone: 'error',
+    title: 'Configuration update failed',
+    message: err.message || 'Unable to update device configuration.',
+  };
+}

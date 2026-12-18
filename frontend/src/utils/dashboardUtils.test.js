@@ -6,14 +6,20 @@ import {
   buildStatusDistribution,
   buildSyncDistribution,
   buildVersionDistribution,
+  buildConfigurationUpdatePayload,
+  filterConfigurationDevices,
   filterDevices,
   formatDeviceApiError,
   formatTimestamp,
   getHealthBadgeMeta,
   getSyncBadgeMeta,
+  interpretConfigurationSaveError,
+  interpretConfigurationSaveResult,
   isValidIpv4,
+  isValidMacAddress,
   normalizeOverviewDevice,
   safeText,
+  validateConfigurationForm,
 } from './dashboardUtils.js';
 
 test('auto-refresh options include Off, 15s, 30s default, and 60s', () => {
@@ -215,4 +221,111 @@ test('formatDeviceApiError formats gRPC, validation, and duplicate errors clearl
     formatDeviceApiError({ status: 409, message: 'Already registered' }),
     'Already registered'
   );
+});
+
+test('isValidMacAddress and validateConfigurationForm enforce backend schema rules', () => {
+  assert.equal(isValidMacAddress('AA:BB:CC:DD:EE:01'), true);
+  assert.equal(isValidMacAddress('aa-bb-cc-dd-ee-01'), true);
+  assert.equal(isValidMacAddress('AA:BB:CC:DD:EE'), false);
+  assert.equal(isValidMacAddress('ZZ:BB:CC:DD:EE:01'), false);
+
+  const invalid = validateConfigurationForm(
+    {
+      device_name: '',
+      ssid: '   ',
+      vlan_id: '5000',
+      mac_address: 'bad-mac',
+      location: '',
+      device_type: '',
+    },
+    { location: 'Lab 1' }
+  );
+  assert.equal(invalid.hasErrors, true);
+  assert.ok(invalid.errors.device_name);
+  assert.ok(invalid.errors.ssid);
+  assert.ok(invalid.errors.vlan_id);
+  assert.ok(invalid.errors.mac_address);
+  assert.ok(invalid.errors.location);
+  assert.equal(invalid.errors.device_type, undefined);
+
+  const valid = validateConfigurationForm({
+    device_name: 'AP-01',
+    ssid: 'Office_WiFi',
+    vlan_id: '150',
+    mac_address: 'AA:BB:CC:DD:EE:01',
+    location: '',
+    device_type: 'Access Point',
+  });
+  assert.equal(valid.hasErrors, false);
+
+  const payload = buildConfigurationUpdatePayload({
+    device_name: ' AP-01 ',
+    ssid: ' Office_WiFi ',
+    vlan_id: '150',
+    mac_address: ' AA:BB:CC:DD:EE:01 ',
+    location: '',
+    device_type: ' Access Point ',
+    device_id: 'AP-01',
+    management_ip: '172.20.0.11',
+  });
+  assert.deepEqual(payload, {
+    device_name: 'AP-01',
+    ssid: 'Office_WiFi',
+    vlan_id: 150,
+    mac_address: 'AA:BB:CC:DD:EE:01',
+    device_type: 'Access Point',
+  });
+  assert.equal('device_id' in payload, false);
+  assert.equal('management_ip' in payload, false);
+  assert.equal('location' in payload, false);
+});
+
+test('filterConfigurationDevices searches by name, id, SSID and filters by sync status', () => {
+  const sample = [
+    { id: 1, device_id: 'AP-01', device_name: 'Lobby-AP', ssid: 'Office_WiFi', sync_status: 'IN_SYNC' },
+    { id: 2, device_id: 'AP-02', device_name: null, ssid: 'Guest_WiFi', sync_status: 'PENDING' },
+    { id: 3, device_id: 'AP-03', device_name: 'Lab-AP', ssid: 'Lab_WiFi', sync_status: 'OUT_OF_SYNC' },
+  ];
+
+  assert.deepEqual(
+    filterConfigurationDevices(sample, { searchQuery: 'guest' }).map((d) => d.id),
+    [2]
+  );
+  assert.deepEqual(
+    filterConfigurationDevices(sample, { searchQuery: 'ap-03' }).map((d) => d.id),
+    [3]
+  );
+  assert.deepEqual(
+    filterConfigurationDevices(sample, { syncFilter: 'OUT_OF_SYNC' }).map((d) => d.id),
+    [3]
+  );
+});
+
+test('interpretConfigurationSaveResult and Error reflect online, offline, and 502 gRPC responses', () => {
+  const applied = interpretConfigurationSaveResult({
+    applied: true,
+    sync_status: 'IN_SYNC',
+    config_version: 3,
+    message: 'Configuration applied and synchronized.',
+  });
+  assert.equal(applied.tone, 'success');
+  assert.equal(applied.syncStatus, 'IN_SYNC');
+
+  const offlineQueued = interpretConfigurationSaveResult({
+    applied: false,
+    sync_status: 'OUT_OF_SYNC',
+    config_version: 4,
+    message: 'Device is offline. Desired configuration version 4 saved and queued for synchronization.',
+  });
+  assert.equal(offlineQueued.tone, 'warning');
+  assert.equal(offlineQueued.syncStatus, 'OUT_OF_SYNC');
+
+  const grpcUnreachable = interpretConfigurationSaveError({
+    status: 502,
+    message: 'gRPC deadline exceeded',
+    data: { sync_status: 'OUT_OF_SYNC', config_version: 5 },
+  });
+  assert.equal(grpcUnreachable.tone, 'warning');
+  assert.equal(grpcUnreachable.configVersion, 5);
+  assert.match(grpcUnreachable.message, /Out of Sync/);
 });

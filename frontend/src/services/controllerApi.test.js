@@ -3,9 +3,11 @@ import test from 'node:test';
 import {
   deleteDevice,
   fetchControllerHealth,
+  fetchDeviceConfiguration,
   fetchOverviewSnapshot,
   getApiBaseUrl,
   registerDevice,
+  updateDeviceConfiguration,
 } from './controllerApi.js';
 
 function jsonResponse(payload, status = 200) {
@@ -186,6 +188,89 @@ test('deleteDevice sends DELETE /api/devices/{id} and handles errors', async () 
     await assert.rejects(
       () => deleteDevice(99),
       (err) => err.status === 404 && err.message.includes('was not found')
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('fetchDeviceConfiguration and updateDeviceConfiguration integrate with /api/devices/{id}/config', async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async (url, options) => {
+      if (options.method === 'GET' && url.endsWith('/api/devices/2/config')) {
+        return jsonResponse({
+          device_record_id: 2,
+          device_id: 'AP-02',
+          controller_configuration: {
+            device_name: 'AP-02',
+            ssid: 'Guest_WiFi',
+            vlan_id: 160,
+            mac_address: 'AA:BB:CC:DD:EE:02',
+            location: 'Lab 2',
+            device_type: 'Access Point',
+            config_version: 2,
+          },
+          device_configuration: null,
+          device_reachable: false,
+          sync_status: 'PENDING',
+        });
+      }
+
+      if (options.method === 'PUT' && url.endsWith('/api/devices/2/config')) {
+        const body = JSON.parse(options.body);
+        assert.equal(body.ssid, 'Guest_WiFi_5G');
+        assert.equal(body.vlan_id, 200);
+        return jsonResponse({
+          device_record_id: 2,
+          device_id: 'AP-02',
+          configuration: { ...body, config_version: 3 },
+          config_version: 3,
+          sync_status: 'IN_SYNC',
+          applied: true,
+          applied_version: 3,
+          message: 'Configuration applied and synchronized.',
+        });
+      }
+
+      return jsonResponse({}, 404);
+    };
+
+    const configView = await fetchDeviceConfiguration(2);
+    assert.equal(configView.device_id, 'AP-02');
+    assert.equal(configView.controller_configuration.vlan_id, 160);
+
+    const updated = await updateDeviceConfiguration(2, {
+      device_name: 'AP-02',
+      ssid: 'Guest_WiFi_5G',
+      vlan_id: 200,
+      mac_address: 'AA:BB:CC:DD:EE:02',
+    });
+    assert.equal(updated.applied, true);
+    assert.equal(updated.sync_status, 'IN_SYNC');
+    assert.equal(updated.config_version, 3);
+
+    globalThis.fetch = async () =>
+      jsonResponse(
+        {
+          detail: 'gRPC connection refused',
+          sync_status: 'OUT_OF_SYNC',
+          config_version: 4,
+        },
+        502
+      );
+    await assert.rejects(
+      () =>
+        updateDeviceConfiguration(2, {
+          device_name: 'AP-02',
+          ssid: 'Failover_WiFi',
+          vlan_id: 201,
+          mac_address: 'AA:BB:CC:DD:EE:02',
+        }),
+      (err) =>
+        err.status === 502 &&
+        err.data?.sync_status === 'OUT_OF_SYNC' &&
+        err.data?.config_version === 4
     );
   } finally {
     globalThis.fetch = originalFetch;
