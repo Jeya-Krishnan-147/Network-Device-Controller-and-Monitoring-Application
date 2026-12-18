@@ -540,3 +540,64 @@ export function buildLastSyncRecencyRows(devices, nowMs = Date.now()) {
     };
   });
 }
+
+export const HEALTH_STATUS_FILTER_OPTIONS = [
+  { label: 'All Status', value: 'ALL' },
+  { label: 'Online', value: 'ONLINE' },
+  { label: 'Offline', value: 'OFFLINE' },
+  { label: 'Unknown', value: 'UNKNOWN' },
+];
+
+export function buildHealthStateDistribution(summary) {
+  return [
+    {
+      key: 'ONLINE',
+      label: 'Online',
+      count: Number(summary?.online_devices ?? 0),
+      color: '#16a34a',
+    },
+    {
+      key: 'OFFLINE',
+      label: 'Offline',
+      count: Number(summary?.offline_devices ?? 0),
+      color: '#dc2626',
+    },
+    {
+      key: 'UNKNOWN',
+      label: 'Unknown',
+      count: Number(summary?.unknown_devices ?? 0),
+      color: '#7c3aed',
+    },
+  ];
+}
+
+export function filterHealthDevices(
+  devices,
+  { searchQuery = '', healthFilter = 'ALL' } = {}
+) {
+  if (!Array.isArray(devices) || devices.length === 0) {
+    return [];
+  }
+
+  const normalizedQuery = String(searchQuery ?? '').trim().toLowerCase();
+
+  return devices.filter((device) => {
+    if (healthFilter && healthFilter !== 'ALL' && device.health_status !== healthFilter) {
+      return false;
+    }
+
+    if (!normalizedQuery) {
+      return true;
+    }
+
+    const searchableFields = [
+      device.device_id,
+      device.device_name,
+      device.management_ip,
+    ];
+
+    return searchableFields.some(
+      (field) => field && String(field).toLowerCase().includes(normalizedQuery)
+    );
+  });
+}

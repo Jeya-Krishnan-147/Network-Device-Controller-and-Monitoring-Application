@@ -4,18 +4,11 @@ import { useOverviewDashboard } from './hooks/useOverviewDashboard.js';
 import DashboardLayout from './layouts/DashboardLayout.jsx';
 import ConfigurationPage from './pages/ConfigurationPage.jsx';
 import DevicesPage from './pages/DevicesPage.jsx';
+import HealthPage from './pages/HealthPage.jsx';
 import OverviewPage from './pages/OverviewPage.jsx';
 import SynchronizationPage from './pages/SynchronizationPage.jsx';
 
 const VALID_ROUTES = new Set(NAV_ITEMS.map((item) => item.id));
-
-const SECTION_DESCRIPTIONS = {
-  health: {
-    title: 'Health',
-    subtitle: 'Echo health monitoring and transition history',
-    note: 'The Health monitoring and status-history view will be implemented in the next frontend milestone.',
-  },
-};
 
 function readRouteFromHash() {
   if (typeof window === 'undefined') {
@@ -23,34 +16,6 @@ function readRouteFromHash() {
   }
   const raw = window.location.hash.replace(/^#\/?/, '').trim().toLowerCase();
   return VALID_ROUTES.has(raw) ? raw : 'overview';
-}
-
-function SectionPlaceholder({ route, onBackToOverview }) {
-  const info = SECTION_DESCRIPTIONS[route] || SECTION_DESCRIPTIONS.devices;
-
-  return (
-    <div className="placeholder-page">
-      <header className="dashboard-header">
-        <div className="dashboard-header-titles">
-          <h1 className="dashboard-title">{info.title}</h1>
-          <p className="dashboard-subtitle">{info.subtitle}</p>
-        </div>
-      </header>
-
-      <section className="placeholder-card">
-        <span className="placeholder-badge">Navigation Ready</span>
-        <h2>{info.title} Section</h2>
-        <p>{info.note}</p>
-        <button
-          type="button"
-          className="primary-action-btn"
-          onClick={onBackToOverview}
-        >
-          Back to Overview
-        </button>
-      </section>
-    </div>
-  );
 }
 
 export default function App() {
@@ -90,11 +55,10 @@ export default function App() {
         <ConfigurationPage dashboard={dashboard} onNavigate={navigate} />
       ) : activeRoute === 'synchronization' ? (
         <SynchronizationPage dashboard={dashboard} onNavigate={navigate} />
+      ) : activeRoute === 'health' ? (
+        <HealthPage dashboard={dashboard} onNavigate={navigate} />
       ) : (
-        <SectionPlaceholder
-          route={activeRoute}
-          onBackToOverview={() => navigate('overview')}
-        />
+        <OverviewPage dashboard={dashboard} onNavigate={navigate} />
       )}
     </DashboardLayout>
   );
