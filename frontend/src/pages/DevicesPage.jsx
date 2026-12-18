@@ -12,10 +12,11 @@ import {
   getSyncBadgeMeta,
   safeText,
 } from '../utils/dashboardUtils.js';
+import { loadRegisterDraft } from '../utils/formDraftStorage.js';
 
 const PAGE_SIZE = 10;
 
-export default function DevicesPage({ dashboard }) {
+export default function DevicesPage({ dashboard, onDirtyStateChange }) {
   const {
     devices,
     loading,
@@ -32,7 +33,9 @@ export default function DevicesPage({ dashboard }) {
   const [syncFilter, setSyncFilter] = useState('ALL');
   const [currentPage, setCurrentPage] = useState(1);
 
-  const [registerModalOpen, setRegisterModalOpen] = useState(false);
+  const [registerModalOpen, setRegisterModalOpen] = useState(() =>
+    Boolean(loadRegisterDraft())
+  );
   const [selectedViewDevice, setSelectedViewDevice] = useState(null);
   const [selectedDeleteDevice, setSelectedDeleteDevice] = useState(null);
   const [feedbackBanner, setFeedbackBanner] = useState(null);
@@ -395,6 +398,7 @@ export default function DevicesPage({ dashboard }) {
         <RegisterDeviceModal
           onClose={() => setRegisterModalOpen(false)}
           onRegistered={handleRegistered}
+          onDirtyChange={onDirtyStateChange}
         />
       ) : null}
 

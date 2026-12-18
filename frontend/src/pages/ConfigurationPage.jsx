@@ -1,14 +1,19 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import ConfigurationPanel from '../components/ConfigurationPanel.jsx';
 import ConfigurationSummaryCards from '../components/ConfigurationSummaryCards.jsx';
 import DashboardHeader from '../components/DashboardHeader.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
+import UnsavedChangesModal from '../components/UnsavedChangesModal.jsx';
 import {
   SYNC_FILTER_OPTIONS,
   filterConfigurationDevices,
   getSyncBadgeMeta,
   safeText,
 } from '../utils/dashboardUtils.js';
+import {
+  clearConfigDraft,
+  loadActiveConfigDraftDeviceId,
+} from '../utils/formDraftStorage.js';
 
 const PAGE_SIZE = 10;
 
@@ -24,7 +29,11 @@ function getDeviceIconTone(syncStatus) {
   }
 }
 
-export default function ConfigurationPage({ dashboard, onNavigate }) {
+export default function ConfigurationPage({
+  dashboard,
+  onNavigate,
+  onDirtyStateChange,
+}) {
   const {
     summary,
     devices,
@@ -41,9 +50,13 @@ export default function ConfigurationPage({ dashboard, onNavigate }) {
   const [syncFilter, setSyncFilter] = useState('ALL');
   const [currentPage, setCurrentPage] = useState(1);
 
-  const [selectedDeviceId, setSelectedDeviceId] = useState(null);
+  const [selectedDeviceId, setSelectedDeviceId] = useState(() =>
+    loadActiveConfigDraftDeviceId()
+  );
   const [panelTab, setPanelTab] = useState('configuration');
   const [feedbackBanner, setFeedbackBanner] = useState(null);
+  const [pendingSwitch, setPendingSwitch] = useState(null);
+  const panelDirtyRef = useRef({ isDirty: false, sourceLabel: '' });
 
   const filteredDevices = useMemo(
     () => filterConfigurationDevices(devices, { searchQuery, syncFilter }),
@@ -68,9 +81,45 @@ export default function ConfigurationPage({ dashboard, onNavigate }) {
     setCurrentPage(1);
   };
 
+  const handlePanelDirtyChange = useCallback(
+    (nextDirty) => {
+      panelDirtyRef.current = {
+        isDirty: Boolean(nextDirty?.isDirty),
+        sourceLabel: nextDirty?.sourceLabel || 'Configuration',
+      };
+      onDirtyStateChange?.(nextDirty);
+    },
+    [onDirtyStateChange]
+  );
+
   const openPanelForDevice = (device, tab) => {
+    if (
+      selectedDeviceId !== null &&
+      device.id !== selectedDeviceId &&
+      panelDirtyRef.current.isDirty
+    ) {
+      setPendingSwitch({
+        device,
+        tab,
+        sourceLabel: panelDirtyRef.current.sourceLabel,
+      });
+      return;
+    }
     setSelectedDeviceId(device.id);
     setPanelTab(tab);
+  };
+
+  const handleConfirmSwitchDevice = () => {
+    const target = pendingSwitch;
+    setPendingSwitch(null);
+    if (selectedDeviceId !== null) {
+      clearConfigDraft(selectedDeviceId);
+    }
+    handlePanelDirtyChange({ isDirty: false });
+    if (target) {
+      setSelectedDeviceId(target.device.id);
+      setPanelTab(target.tab);
+    }
   };
 
   const handleSaved = async (feedback) => {
@@ -396,9 +445,18 @@ export default function ConfigurationPage({ dashboard, onNavigate }) {
             onChangeTab={setPanelTab}
             onClose={() => setSelectedDeviceId(null)}
             onSaved={handleSaved}
+            onDirtyChange={handlePanelDirtyChange}
           />
         ) : null}
       </div>
+
+      <UnsavedChangesModal
+        isOpen={Boolean(pendingSwitch)}
+        sourceLabel={pendingSwitch?.sourceLabel || 'Configuration'}
+        actionDescription="switch to another device"
+        onKeepEditing={() => setPendingSwitch(null)}
+        onDiscard={handleConfirmSwitchDevice}
+      />
     </div>
   );
 }

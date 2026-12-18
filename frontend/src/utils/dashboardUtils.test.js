@@ -4,14 +4,12 @@ import {
   AUTO_REFRESH_OPTIONS,
   DEFAULT_REFRESH_SECONDS,
   buildConfigurationUpdatePayload,
-  buildHealthStateDistribution,
   buildLastSyncRecencyRows,
   buildStatusDistribution,
   buildSyncDistribution,
   buildVersionDistribution,
   filterConfigurationDevices,
   filterDevices,
-  filterHealthDevices,
   filterSyncDevices,
   formatDeviceApiError,
   formatRelativeSyncTime,
@@ -442,56 +440,4 @@ test('formatRelativeSyncTime and buildLastSyncRecencyRows handle valid, older, a
   assert.equal(rows[2].relativeLabel, 'Never synced');
   assert.equal(rows[2].barPercent, 0);
   assert.equal(rows[2].valid, false);
-});
-
-test('buildHealthStateDistribution always includes Online, Offline, and Unknown counts', () => {
-  const dist = buildHealthStateDistribution({
-    online_devices: 4,
-    offline_devices: 1,
-    unknown_devices: 0,
-  });
-
-  assert.deepEqual(
-    dist.map((item) => [item.key, item.label, item.count, item.color]),
-    [
-      ['ONLINE', 'Online', 4, '#16a34a'],
-      ['OFFLINE', 'Offline', 1, '#dc2626'],
-      ['UNKNOWN', 'Unknown', 0, '#7c3aed'],
-    ]
-  );
-
-  const emptyDist = buildHealthStateDistribution(null);
-  assert.deepEqual(
-    emptyDist.map((item) => item.count),
-    [0, 0, 0]
-  );
-});
-
-test('filterHealthDevices searches by ID, name, IP and filters by health status', () => {
-  const sample = [
-    { id: 1, device_id: 'AP-01', device_name: 'Lobby-AP', management_ip: '172.20.0.11', health_status: 'ONLINE' },
-    { id: 2, device_id: 'AP-02', device_name: null, management_ip: '172.20.0.12', health_status: 'OFFLINE' },
-    { id: 3, device_id: 'AP-03', device_name: 'Lab-AP', management_ip: '172.20.0.13', health_status: 'UNKNOWN' },
-  ];
-
-  assert.deepEqual(
-    filterHealthDevices(sample, { searchQuery: 'ap-02' }).map((d) => d.id),
-    [2]
-  );
-  assert.deepEqual(
-    filterHealthDevices(sample, { searchQuery: 'lobby' }).map((d) => d.id),
-    [1]
-  );
-  assert.deepEqual(
-    filterHealthDevices(sample, { searchQuery: '172.20.0.13' }).map((d) => d.id),
-    [3]
-  );
-  assert.deepEqual(
-    filterHealthDevices(sample, { healthFilter: 'OFFLINE' }).map((d) => d.id),
-    [2]
-  );
-  assert.deepEqual(
-    filterHealthDevices(sample, { healthFilter: 'UNKNOWN' }).map((d) => d.id),
-    [3]
-  );
 });

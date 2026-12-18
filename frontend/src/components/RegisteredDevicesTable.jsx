@@ -203,16 +203,6 @@ export default function RegisteredDevicesTable({
                             >
                               Check Sync Status
                             </button>
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                setOpenMenuId(null);
-                                onNavigate('health');
-                              }}
-                            >
-                              Inspect Health
-                            </button>
                           </div>
                         ) : null}
                       </div>

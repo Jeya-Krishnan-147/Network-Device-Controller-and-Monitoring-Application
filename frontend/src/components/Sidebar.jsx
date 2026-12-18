@@ -32,19 +32,13 @@ function NavIcon({ name }) {
         </svg>
       );
     case 'sync':
+    default:
       return (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
           <path d="M21 12a9 9 0 0 0-15.5-6.3L3 8" />
           <path d="M3 3v5h5" />
           <path d="M3 12a9 9 0 0 0 15.5 6.3L21 16" />
           <path d="M16 16h5v5" />
-        </svg>
-      );
-    case 'pulse':
-    default:
-      return (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
-          <path d="M3 12h4l2.5-6 4 12 2.5-6H21" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       );
   }
