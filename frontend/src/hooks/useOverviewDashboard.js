@@ -104,7 +104,7 @@ export function useOverviewDashboard() {
   }, [refreshIntervalSeconds, loadSnapshot]);
 
   const refreshNow = useCallback(() => {
-    loadSnapshot({ force: true });
+    return loadSnapshot({ force: true });
   }, [loadSnapshot]);
 
   return {

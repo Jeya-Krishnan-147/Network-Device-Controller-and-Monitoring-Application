@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  deleteDevice,
   fetchControllerHealth,
   fetchOverviewSnapshot,
   getApiBaseUrl,
+  registerDevice,
 } from './controllerApi.js';
 
 function jsonResponse(payload, status = 200) {
@@ -109,6 +111,82 @@ test('fetchOverviewSnapshot aggregates health, summary, and per-device detail', 
     assert.equal(snapshot.devices[1].management_ip, '172.20.0.12');
     assert.equal(snapshot.devices[1].device_name, null);
     assert.ok(requestedUrls.some((u) => u.endsWith('/api/devices/1')));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('registerDevice posts management_ip and handles 409, 422, and 502 errors cleanly', async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    let capturedRequest = null;
+    globalThis.fetch = async (url, options) => {
+      capturedRequest = { url, options };
+      return jsonResponse(
+        {
+          id: 1,
+          device_id: 'AP-01',
+          management_ip: '172.20.0.11',
+          health_status: 'UNKNOWN',
+        },
+        201
+      );
+    };
+
+    const created = await registerDevice(' 172.20.0.11 ');
+    assert.equal(created.device_id, 'AP-01');
+    assert.equal(capturedRequest.options.method, 'POST');
+    assert.equal(capturedRequest.options.headers['Content-Type'], 'application/json');
+    assert.equal(capturedRequest.options.body, JSON.stringify({ management_ip: '172.20.0.11' }));
+
+    globalThis.fetch = async () =>
+      jsonResponse({ detail: 'Device with management IP 172.20.0.11 is already registered.' }, 409);
+    await assert.rejects(
+      () => registerDevice('172.20.0.11'),
+      (err) => err.status === 409 && err.message.includes('already registered')
+    );
+
+    globalThis.fetch = async () =>
+      jsonResponse(
+        { detail: [{ loc: ['body', 'management_ip'], msg: 'Value error, Invalid IPv4 address' }] },
+        422
+      );
+    await assert.rejects(
+      () => registerDevice('not-an-ip'),
+      (err) => err.status === 422 && err.message.includes('Invalid IPv4 address')
+    );
+
+    globalThis.fetch = async () =>
+      jsonResponse({ detail: 'gRPC deadline exceeded connecting to 172.20.0.99' }, 502);
+    await assert.rejects(
+      () => registerDevice('172.20.0.99'),
+      (err) => err.status === 502 && err.message.includes('gRPC deadline exceeded')
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('deleteDevice sends DELETE /api/devices/{id} and handles errors', async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    let capturedRequest = null;
+    globalThis.fetch = async (url, options) => {
+      capturedRequest = { url, options };
+      return jsonResponse({ deleted: true, id: 4, device_id: 'AP-04' });
+    };
+
+    const result = await deleteDevice(4);
+    assert.equal(result.deleted, true);
+    assert.equal(result.device_id, 'AP-04');
+    assert.equal(capturedRequest.options.method, 'DELETE');
+    assert.ok(capturedRequest.url.endsWith('/api/devices/4'));
+
+    globalThis.fetch = async () => jsonResponse({ detail: 'Device with ID 99 was not found.' }, 404);
+    await assert.rejects(
+      () => deleteDevice(99),
+      (err) => err.status === 404 && err.message.includes('was not found')
+    );
   } finally {
     globalThis.fetch = originalFetch;
   }

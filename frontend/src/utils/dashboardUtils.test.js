@@ -6,9 +6,12 @@ import {
   buildStatusDistribution,
   buildSyncDistribution,
   buildVersionDistribution,
+  filterDevices,
+  formatDeviceApiError,
   formatTimestamp,
   getHealthBadgeMeta,
   getSyncBadgeMeta,
+  isValidIpv4,
   normalizeOverviewDevice,
   safeText,
 } from './dashboardUtils.js';
@@ -128,4 +131,88 @@ test('normalizeOverviewDevice merges list and detail fields cleanly', () => {
   assert.equal(normalized.vlan_id, 20);
   assert.equal(normalized.config_version, 3);
   assert.equal(normalized.last_seen, '2026-12-17T09:10:00Z');
+});
+
+test('isValidIpv4 validates strict dotted-quad IPv4 addresses', () => {
+  assert.equal(isValidIpv4('172.20.0.11'), true);
+  assert.equal(isValidIpv4(' 192.168.1.1 '), true);
+  assert.equal(isValidIpv4('255.255.255.0'), true);
+  assert.equal(isValidIpv4(''), false);
+  assert.equal(isValidIpv4('172.20.0'), false);
+  assert.equal(isValidIpv4('172.20.0.256'), false);
+  assert.equal(isValidIpv4('172.20.0.01'), false);
+  assert.equal(isValidIpv4('ap-01.local'), false);
+});
+
+test('filterDevices searches by name, id, IP, SSID and filters by health and sync status', () => {
+  const sampleDevices = [
+    {
+      id: 1,
+      device_id: 'AP-01',
+      device_name: 'Lobby-AP',
+      management_ip: '172.20.0.11',
+      ssid: 'Office_WiFi',
+      health_status: 'ONLINE',
+      sync_status: 'IN_SYNC',
+    },
+    {
+      id: 2,
+      device_id: 'AP-02',
+      device_name: null,
+      management_ip: '172.20.0.12',
+      ssid: 'Guest_WiFi',
+      health_status: 'OFFLINE',
+      sync_status: 'OUT_OF_SYNC',
+    },
+    {
+      id: 3,
+      device_id: 'AP-03',
+      device_name: 'Lab-AP',
+      management_ip: '172.20.0.13',
+      ssid: null,
+      health_status: 'UNKNOWN',
+      sync_status: 'PENDING',
+    },
+  ];
+
+  assert.equal(filterDevices(sampleDevices, {}).length, 3);
+  assert.deepEqual(
+    filterDevices(sampleDevices, { searchQuery: 'lobby' }).map((d) => d.id),
+    [1]
+  );
+  assert.deepEqual(
+    filterDevices(sampleDevices, { searchQuery: 'ap-03' }).map((d) => d.id),
+    [3]
+  );
+  assert.deepEqual(
+    filterDevices(sampleDevices, { searchQuery: '172.20.0.12' }).map((d) => d.id),
+    [2]
+  );
+  assert.deepEqual(
+    filterDevices(sampleDevices, { searchQuery: 'guest_wifi' }).map((d) => d.id),
+    [2]
+  );
+  assert.deepEqual(
+    filterDevices(sampleDevices, { healthFilter: 'OFFLINE' }).map((d) => d.id),
+    [2]
+  );
+  assert.deepEqual(
+    filterDevices(sampleDevices, { healthFilter: 'UNKNOWN', syncFilter: 'PENDING' }).map((d) => d.id),
+    [3]
+  );
+});
+
+test('formatDeviceApiError formats gRPC, validation, and duplicate errors clearly', () => {
+  assert.match(
+    formatDeviceApiError({ status: 502, message: 'Connection refused' }),
+    /gRPC: Connection refused/
+  );
+  assert.match(
+    formatDeviceApiError({ status: 422, message: 'Invalid IPv4' }),
+    /Validation error: Invalid IPv4/
+  );
+  assert.equal(
+    formatDeviceApiError({ status: 409, message: 'Already registered' }),
+    'Already registered'
+  );
 });

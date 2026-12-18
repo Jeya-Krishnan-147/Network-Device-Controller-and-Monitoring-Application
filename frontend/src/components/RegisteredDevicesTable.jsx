@@ -5,15 +5,7 @@ import {
   getSyncBadgeMeta,
   safeText,
 } from '../utils/dashboardUtils.js';
-
-function StatusBadge({ label, tone }) {
-  return (
-    <span className={`status-badge status-badge--${tone}`}>
-      <span className="status-badge-dot" aria-hidden="true" />
-      <span>{label}</span>
-    </span>
-  );
-}
+import StatusBadge from './StatusBadge.jsx';
 
 export default function RegisteredDevicesTable({
   devices,

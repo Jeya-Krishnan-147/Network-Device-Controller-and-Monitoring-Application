@@ -159,6 +159,9 @@ export function normalizeOverviewDevice(listItem, detailItem = null) {
     management_ip: listItem.management_ip,
     ssid: desired?.ssid ?? null,
     vlan_id: desired?.vlan_id ?? null,
+    mac_address: desired?.mac_address ?? null,
+    location: desired?.location ?? null,
+    device_type: desired?.device_type ?? null,
     health_status: detailItem?.health_status ?? listItem.health_status ?? 'UNKNOWN',
     sync_status: syncState?.sync_status ?? listItem.sync_status ?? 'PENDING',
     config_version: desired?.config_version ?? 0,
@@ -166,4 +169,88 @@ export function normalizeOverviewDevice(listItem, detailItem = null) {
     created_at: listItem.created_at,
     updated_at: listItem.updated_at,
   };
+}
+
+export const HEALTH_FILTER_OPTIONS = [
+  { label: 'All Devices', value: 'ALL' },
+  { label: 'Online', value: 'ONLINE' },
+  { label: 'Offline', value: 'OFFLINE' },
+  { label: 'Unknown', value: 'UNKNOWN' },
+];
+
+export const SYNC_FILTER_OPTIONS = [
+  { label: 'All Sync States', value: 'ALL' },
+  { label: 'In Sync', value: 'IN_SYNC' },
+  { label: 'Pending', value: 'PENDING' },
+  { label: 'Out of Sync', value: 'OUT_OF_SYNC' },
+];
+
+const IPV4_OCTET_REGEX = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]\d|\d)$/;
+
+export function isValidIpv4(value) {
+  if (typeof value !== 'string') {
+    return false;
+  }
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return false;
+  }
+  const parts = trimmed.split('.');
+  if (parts.length !== 4) {
+    return false;
+  }
+  return parts.every((part) => IPV4_OCTET_REGEX.test(part));
+}
+
+export function filterDevices(
+  devices,
+  { searchQuery = '', healthFilter = 'ALL', syncFilter = 'ALL' } = {}
+) {
+  if (!Array.isArray(devices) || devices.length === 0) {
+    return [];
+  }
+
+  const normalizedQuery = String(searchQuery ?? '').trim().toLowerCase();
+
+  return devices.filter((device) => {
+    if (healthFilter && healthFilter !== 'ALL' && device.health_status !== healthFilter) {
+      return false;
+    }
+
+    if (syncFilter && syncFilter !== 'ALL' && device.sync_status !== syncFilter) {
+      return false;
+    }
+
+    if (!normalizedQuery) {
+      return true;
+    }
+
+    const searchableFields = [
+      device.device_name,
+      device.device_id,
+      device.management_ip,
+      device.ssid,
+    ];
+
+    return searchableFields.some(
+      (field) => field && String(field).toLowerCase().includes(normalizedQuery)
+    );
+  });
+}
+
+export function formatDeviceApiError(err, fallbackMessage = 'Operation failed.') {
+  if (!err) {
+    return fallbackMessage;
+  }
+  const message = err.message || fallbackMessage;
+  if (err.status === 409) {
+    return message;
+  }
+  if (err.status === 502) {
+    return `Unable to communicate with device via gRPC: ${message}`;
+  }
+  if (err.status === 422) {
+    return `Validation error: ${message}`;
+  }
+  return message;
 }

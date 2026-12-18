@@ -1,6 +1,8 @@
 import { AUTO_REFRESH_OPTIONS, formatClockTime } from '../utils/dashboardUtils.js';
 
 export default function DashboardHeader({
+  title = 'Overview',
+  subtitle = 'Network controller dashboard and device summary',
   lastUpdated,
   refreshIntervalSeconds,
   onChangeRefreshInterval,
@@ -10,10 +12,8 @@ export default function DashboardHeader({
   return (
     <header className="dashboard-header">
       <div className="dashboard-header-titles">
-        <h1 className="dashboard-title">Overview</h1>
-        <p className="dashboard-subtitle">
-          Network controller dashboard and device summary
-        </p>
+        <h1 className="dashboard-title">{title}</h1>
+        <p className="dashboard-subtitle">{subtitle}</p>
       </div>
 
       <div className="dashboard-header-controls">

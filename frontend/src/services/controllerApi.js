@@ -15,26 +15,61 @@ export function getApiBaseUrl() {
   return raw.replace(/\/+$/, '');
 }
 
-async function requestJson(path, { signal } = {}) {
+function extractErrorDetail(errBody, status) {
+  const detail = errBody?.detail;
+  if (typeof detail === 'string' && detail.trim()) {
+    return detail.trim();
+  }
+  if (Array.isArray(detail) && detail.length > 0) {
+    const messages = detail
+      .map((item) => {
+        if (typeof item === 'string') {
+          return item;
+        }
+        if (item && typeof item.msg === 'string') {
+          return item.msg;
+        }
+        return JSON.stringify(item);
+      })
+      .filter(Boolean);
+    if (messages.length > 0) {
+      return messages.join(' ');
+    }
+  }
+  if (detail !== undefined && detail !== null) {
+    return JSON.stringify(detail);
+  }
+  return `Request failed (${status})`;
+}
+
+async function requestJson(path, { method = 'GET', body, signal } = {}) {
   const url = `${getApiBaseUrl()}${path}`;
-  const response = await fetch(url, {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
+  const headers = { Accept: 'application/json' };
+  const fetchOptions = {
+    method,
+    headers,
     signal,
-  });
+  };
+
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    fetchOptions.body = JSON.stringify(body);
+  }
+
+  const response = await fetch(url, fetchOptions);
 
   if (!response.ok) {
+    let errBody = null;
     let detail = `Request failed (${response.status})`;
     try {
-      const errBody = await response.json();
-      if (errBody?.detail) {
-        detail = typeof errBody.detail === 'string' ? errBody.detail : JSON.stringify(errBody.detail);
-      }
+      errBody = await response.json();
+      detail = extractErrorDetail(errBody, response.status);
     } catch {
       // Ignore non-JSON error bodies
     }
     const err = new Error(detail);
     err.status = response.status;
+    err.data = errBody;
     throw err;
   }
 
@@ -63,6 +98,21 @@ export async function fetchDevices({ signal } = {}) {
 
 export async function fetchDeviceDetail(deviceRecordId, { signal } = {}) {
   return requestJson(`/api/devices/${deviceRecordId}`, { signal });
+}
+
+export async function registerDevice(managementIp, { signal } = {}) {
+  return requestJson('/api/devices', {
+    method: 'POST',
+    body: { management_ip: String(managementIp ?? '').trim() },
+    signal,
+  });
+}
+
+export async function deleteDevice(deviceRecordId, { signal } = {}) {
+  return requestJson(`/api/devices/${deviceRecordId}`, {
+    method: 'DELETE',
+    signal,
+  });
 }
 
 export async function fetchOverviewSnapshot({ signal } = {}) {
