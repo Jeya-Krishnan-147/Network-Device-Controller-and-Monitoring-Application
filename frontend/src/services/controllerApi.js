@@ -124,6 +124,10 @@ export async function fetchDeviceDetail(deviceRecordId, { signal } = {}) {
   return requestJson(`/api/devices/${deviceRecordId}`, { signal });
 }
 
+export async function fetchDeviceHistory(deviceRecordId, { signal } = {}) {
+  return requestJson(`/api/devices/${deviceRecordId}/history`, { signal });
+}
+
 export async function registerDevice(managementIp, { signal } = {}) {
   return requestJson('/api/devices', {
     method: 'POST',

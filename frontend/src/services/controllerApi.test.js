@@ -4,6 +4,7 @@ import {
   deleteDevice,
   fetchControllerHealth,
   fetchDeviceConfiguration,
+  fetchDeviceHistory,
   fetchOverviewSnapshot,
   getApiBaseUrl,
   registerDevice,
@@ -287,4 +288,40 @@ test('resolveApiBaseUrl uses relative same-origin paths in production and localh
     resolveApiBaseUrl({ PROD: true, VITE_API_BASE_URL: 'https://controller.example.com/' }),
     'https://controller.example.com'
   );
+});
+
+test('fetchDeviceHistory fetches status transitions and propagates API errors', async () => {
+  const originalFetch = globalThis.fetch;
+
+  try {
+    globalThis.fetch = async (url) => {
+      assert.ok(url.endsWith('/api/devices/1/history'));
+      return jsonResponse({
+        device_record_id: 1,
+        device_id: 'AP-01',
+        history: [
+          {
+            previous_status: 'OFFLINE',
+            new_status: 'ONLINE',
+            timestamp: '2026-12-21T10:30:00Z',
+            reason: 'Echo succeeded',
+          },
+        ],
+      });
+    };
+
+    const result = await fetchDeviceHistory(1);
+    assert.equal(result.device_id, 'AP-01');
+    assert.equal(result.history.length, 1);
+    assert.equal(result.history[0].new_status, 'ONLINE');
+
+    globalThis.fetch = async () => jsonResponse({ detail: 'Device history unavailable' }, 503);
+
+    await assert.rejects(
+      () => fetchDeviceHistory(1),
+      (err) => err.status === 503 && err.message === 'Device history unavailable'
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

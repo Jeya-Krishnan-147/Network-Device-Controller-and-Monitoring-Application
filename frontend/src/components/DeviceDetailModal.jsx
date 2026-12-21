@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useId, useState } from 'react';
-import { fetchDeviceDetail } from '../services/controllerApi.js';
+import { fetchDeviceDetail, fetchDeviceHistory } from '../services/controllerApi.js';
 import {
   formatTimestamp,
   getHealthBadgeMeta,
   getSyncBadgeMeta,
   safeText,
 } from '../utils/dashboardUtils.js';
+import { getHistoryBadgeMeta, normalizeDeviceHistory } from '../utils/deviceHistory.js';
 import ModalDialog from './ModalDialog.jsx';
 import StatusBadge from './StatusBadge.jsx';
 
@@ -16,6 +17,13 @@ export default function DeviceDetailModal({ device, onClose }) {
     error: null,
   });
   const [reloadToken, setReloadToken] = useState(0);
+  const [historyState, setHistoryState] = useState({
+    loadedDeviceId: device?.id ?? null,
+    loading: Boolean(device?.id),
+    history: [],
+    error: null,
+  });
+  const [historyReloadToken, setHistoryReloadToken] = useState(0);
 
   const titleId = useId();
   const descId = useId();
@@ -24,6 +32,16 @@ export default function DeviceDetailModal({ device, onClose }) {
     setFetchState({ loading: true, detail: null, error: null });
     setReloadToken((prev) => prev + 1);
   }, []);
+
+  const handleRetryHistory = useCallback(() => {
+    setHistoryState({
+      loadedDeviceId: device?.id ?? null,
+      loading: true,
+      history: [],
+      error: null,
+    });
+    setHistoryReloadToken((prev) => prev + 1);
+  }, [device?.id]);
 
   useEffect(() => {
     if (!device?.id) {
@@ -53,6 +71,46 @@ export default function DeviceDetailModal({ device, onClose }) {
       controller.abort();
     };
   }, [device?.id, reloadToken]);
+
+  useEffect(() => {
+    if (!device?.id) {
+      return undefined;
+    }
+
+    const controller = new AbortController();
+
+    fetchDeviceHistory(device.id, { signal: controller.signal })
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setHistoryState({
+            loadedDeviceId: device.id,
+            loading: false,
+            history: normalizeDeviceHistory(data),
+            error: null,
+          });
+        }
+      })
+      .catch((err) => {
+        if (err?.name === 'AbortError' || controller.signal.aborted) {
+          return;
+        }
+        setHistoryState({
+          loadedDeviceId: device.id,
+          loading: false,
+          history: [],
+          error: err?.message || 'Unable to load device status history from controller.',
+        });
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [device?.id, historyReloadToken]);
+
+  const isHistoryStale = Boolean(device?.id) && historyState.loadedDeviceId !== device.id;
+  const historyLoading = historyState.loading || isHistoryStale;
+  const historyItems = isHistoryStale ? [] : historyState.history;
+  const historyError = isHistoryStale ? null : historyState.error;
 
   const { loading, detail, error } = fetchState;
   const config = detail?.desired_configuration ?? null;
@@ -190,6 +248,73 @@ export default function DeviceDetailModal({ device, onClose }) {
             ) : null}
           </>
         ) : null}
+
+        <section className="detail-history-section" aria-labelledby={`${titleId}-history`}>
+          <div className="detail-history-header">
+            <h3 id={`${titleId}-history`} className="detail-history-title">
+              Device Status History
+            </h3>
+            {!historyLoading && !historyError && historyItems.length > 0 ? (
+              <span className="detail-history-count">
+                {historyItems.length} {historyItems.length === 1 ? 'event' : 'events'}
+              </span>
+            ) : null}
+          </div>
+
+          {historyLoading ? (
+            <div className="modal-state-box detail-history-state" role="status">
+              <p className="table-state-title">Loading status history...</p>
+              <p className="table-state-desc">
+                Fetching recent online and offline transitions from controller.
+              </p>
+            </div>
+          ) : historyError ? (
+            <div className="modal-alert modal-alert--error" role="alert">
+              <div>
+                <strong>Unable to fetch status history:</strong> {historyError}
+              </div>
+              <button type="button" className="retry-btn" onClick={handleRetryHistory}>
+                Retry
+              </button>
+            </div>
+          ) : historyItems.length === 0 ? (
+            <div className="modal-state-box detail-history-state">
+              <p className="table-state-title">No status transitions recorded</p>
+              <p className="table-state-desc">
+                Online and offline status changes will appear here once recorded by the controller.
+              </p>
+            </div>
+          ) : (
+            <ul className="detail-history-list">
+              {historyItems.map((item, idx) => {
+                const prevMeta = getHistoryBadgeMeta(item.previous_status);
+                const nextMeta = getHistoryBadgeMeta(item.new_status);
+                return (
+                  <li
+                    key={`${item.timestamp ?? 'no-ts'}-${item.previous_status}-${item.new_status}-${idx}`}
+                    className="detail-history-item"
+                  >
+                    <div className="detail-history-row">
+                      <div className="detail-history-transition">
+                        <StatusBadge label={prevMeta.label} tone={prevMeta.tone} />
+                        <span className="detail-history-arrow" aria-hidden="true">
+                          →
+                        </span>
+                        <StatusBadge label={nextMeta.label} tone={nextMeta.tone} />
+                      </div>
+                      <time className="detail-history-time" dateTime={item.timestamp || undefined}>
+                        {formatTimestamp(item.timestamp)}
+                      </time>
+                    </div>
+                    {item.reason ? (
+                      <p className="detail-history-reason">{item.reason}</p>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
       </div>
 
       <div className="modal-footer">
