@@ -1,0 +1,28 @@
+# Git and editor metadata
+.git
+.gitignore
+.DS_Store
+.vscode
+.idea
+*.swp
+*.swo
+*~
+
+# Environment files and local secrets
+.env
+.env.*
+*.local
+*.pem
+*.key
+
+# Node dependencies, logs, test coverage, and local build artifacts
+node_modules
+dist
+dist-ssr
+coverage
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*

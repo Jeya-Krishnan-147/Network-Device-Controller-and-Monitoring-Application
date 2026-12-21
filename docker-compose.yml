@@ -168,6 +168,27 @@ services:
       wlan_mgmt_net:
         ipv4_address: 172.20.0.15
 
+  # ==========================================
+  # FRONTEND SERVICE
+  # ==========================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+
+    image: wlan-frontend:latest
+    container_name: wlan-frontend
+    restart: unless-stopped
+
+    ports:
+      - "5173:80"
+
+    depends_on:
+      - controller
+
+    networks:
+      - wlan_mgmt_net
+
 # ==========================================
 # PERSISTENT DATABASE VOLUMES
 # ==========================================

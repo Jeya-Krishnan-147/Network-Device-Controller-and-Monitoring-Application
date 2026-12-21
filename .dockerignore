@@ -1,15 +1,54 @@
+# Git and editor metadata
 .git
+.gitignore
+.DS_Store
+.vscode
+.idea
+*.swp
+*.swo
+*~
+
+# Environment files and local secrets (preserve .env.example template)
+.env
+.env.*
+**/.env
+**/.env.*
+*.local
+**/*.local
+!.env.example
+
+# Python virtual environments, caches, and test artifacts
 .venv
 venv
 __pycache__
+**/__pycache__
 *.pyc
 *.pyo
+*.pyd
 .pytest_cache
-.DS_Store
-frontend/node_modules
-frontend/dist
+.mypy_cache
+.ruff_cache
+
+# Node.js dependencies and frontend build artifacts
+node_modules
+**/node_modules
+dist
+**/dist
+dist-ssr
+**/dist-ssr
+
+# SQLite database files and journals
 *.db
+**/*.db
 *.sqlite
+**/*.sqlite
 *.sqlite3
+**/*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Generated gRPC Python stubs (regenerated inside Docker build from proto/device.proto)
 shared/proto/*_pb2.py
 shared/proto/*_pb2_grpc.py
+shared/proto/*_pb2.pyi
