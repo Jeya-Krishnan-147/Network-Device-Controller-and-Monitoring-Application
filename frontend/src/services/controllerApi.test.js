@@ -7,6 +7,7 @@ import {
   fetchOverviewSnapshot,
   getApiBaseUrl,
   registerDevice,
+  resolveApiBaseUrl,
   updateDeviceConfiguration,
 } from './controllerApi.js';
 
@@ -275,4 +276,15 @@ test('fetchDeviceConfiguration and updateDeviceConfiguration integrate with /api
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('resolveApiBaseUrl uses relative same-origin paths in production and localhost in dev', () => {
+  assert.equal(resolveApiBaseUrl({ PROD: true }), '');
+  assert.equal(resolveApiBaseUrl({ PROD: true, VITE_API_BASE_URL: '' }), '');
+  assert.equal(resolveApiBaseUrl({ PROD: true, VITE_API_BASE_URL: '/' }), '');
+  assert.equal(resolveApiBaseUrl({ DEV: true, PROD: false }), 'http://localhost:8000');
+  assert.equal(
+    resolveApiBaseUrl({ PROD: true, VITE_API_BASE_URL: 'https://controller.example.com/' }),
+    'https://controller.example.com'
+  );
 });

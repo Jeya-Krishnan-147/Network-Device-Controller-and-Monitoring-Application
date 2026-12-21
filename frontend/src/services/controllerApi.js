@@ -4,15 +4,39 @@
 
 import { normalizeOverviewDevice } from '../utils/dashboardUtils.js';
 
-const DEFAULT_API_BASE_URL = 'http://localhost:8000';
+const DEFAULT_DEV_API_BASE_URL = 'http://localhost:8000';
+
+export function resolveApiBaseUrl(env) {
+  const rawEnvUrl = env?.VITE_API_BASE_URL;
+  if (typeof rawEnvUrl === 'string') {
+    const trimmed = rawEnvUrl.trim();
+    if (trimmed === '' || trimmed === '/') {
+      return '';
+    }
+    return trimmed.replace(/\/+$/, '');
+  }
+
+  if (env?.PROD) {
+    return '';
+  }
+
+  return DEFAULT_DEV_API_BASE_URL;
+}
 
 export function getApiBaseUrl() {
-  const envUrl =
-    typeof import.meta !== 'undefined' && import.meta.env
-      ? import.meta.env.VITE_API_BASE_URL
-      : undefined;
-  const raw = (envUrl || DEFAULT_API_BASE_URL).trim();
-  return raw.replace(/\/+$/, '');
+  if (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.PROD) {
+    const envUrl = import.meta.env.VITE_API_BASE_URL;
+    if (typeof envUrl === 'string') {
+      const trimmed = envUrl.trim();
+      if (trimmed === '' || trimmed === '/') {
+        return '';
+      }
+      return trimmed.replace(/\/+$/, '');
+    }
+    return '';
+  }
+  const env = typeof import.meta !== 'undefined' ? import.meta.env : undefined;
+  return resolveApiBaseUrl(env);
 }
 
 function extractErrorDetail(errBody, status) {
