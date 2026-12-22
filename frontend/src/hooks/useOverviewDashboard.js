@@ -12,6 +12,64 @@ const INITIAL_SUMMARY = {
   pending_devices: 0,
 };
 
+export function hasRefreshIntervalElapsed(
+  lastAttemptAtMs,
+  intervalSeconds,
+  nowMs = Date.now()
+) {
+  if (!intervalSeconds || intervalSeconds <= 0 || !lastAttemptAtMs || lastAttemptAtMs <= 0) {
+    return false;
+  }
+  return nowMs - lastAttemptAtMs >= intervalSeconds * 1000;
+}
+
+export function createAutoRefreshBinding({
+  intervalSeconds,
+  onRefresh,
+  getLastAttemptAt,
+  now = () => Date.now(),
+  timerApi = typeof window !== 'undefined' ? window : globalThis,
+  doc = typeof document !== 'undefined' ? document : undefined,
+}) {
+  if (!intervalSeconds || intervalSeconds <= 0) {
+    return () => {};
+  }
+
+  const intervalMs = intervalSeconds * 1000;
+  let timerId = null;
+
+  const startTimer = () => {
+    if (timerId !== null) {
+      timerApi.clearInterval(timerId);
+    }
+    timerId = timerApi.setInterval(() => {
+      onRefresh();
+    }, intervalMs);
+  };
+
+  const handleVisibilityChange = () => {
+    if (!doc || doc.visibilityState !== 'visible') {
+      return;
+    }
+    if (!hasRefreshIntervalElapsed(getLastAttemptAt(), intervalSeconds, now())) {
+      return;
+    }
+    onRefresh();
+    startTimer();
+  };
+
+  startTimer();
+  doc?.addEventListener?.('visibilitychange', handleVisibilityChange);
+
+  return () => {
+    if (timerId !== null) {
+      timerApi.clearInterval(timerId);
+      timerId = null;
+    }
+    doc?.removeEventListener?.('visibilitychange', handleVisibilityChange);
+  };
+}
+
 export function useOverviewDashboard() {
   const [summary, setSummary] = useState(INITIAL_SUMMARY);
   const [devices, setDevices] = useState([]);
@@ -28,6 +86,7 @@ export function useOverviewDashboard() {
   const requestIdRef = useRef(0);
   const abortControllerRef = useRef(null);
   const hasLoadedOnceRef = useRef(false);
+  const lastRefreshAttemptAtRef = useRef(0);
 
   const loadSnapshot = useCallback(async ({ force = false } = {}) => {
     if (inFlightRef.current && !force) {
@@ -42,6 +101,7 @@ export function useOverviewDashboard() {
     abortControllerRef.current = controller;
     const requestId = ++requestIdRef.current;
     inFlightRef.current = true;
+    lastRefreshAttemptAtRef.current = Date.now();
 
     if (hasLoadedOnceRef.current) {
       setIsRefreshing(true);
@@ -90,17 +150,13 @@ export function useOverviewDashboard() {
   }, [loadSnapshot]);
 
   useEffect(() => {
-    if (!refreshIntervalSeconds || refreshIntervalSeconds <= 0) {
-      return undefined;
-    }
-
-    const timerId = window.setInterval(() => {
-      loadSnapshot({ force: false });
-    }, refreshIntervalSeconds * 1000);
-
-    return () => {
-      window.clearInterval(timerId);
-    };
+    return createAutoRefreshBinding({
+      intervalSeconds: refreshIntervalSeconds,
+      onRefresh: () => {
+        loadSnapshot({ force: false });
+      },
+      getLastAttemptAt: () => lastRefreshAttemptAtRef.current,
+    });
   }, [refreshIntervalSeconds, loadSnapshot]);
 
   const refreshNow = useCallback(() => {

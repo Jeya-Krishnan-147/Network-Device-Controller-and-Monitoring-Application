@@ -68,12 +68,17 @@ function extractErrorDetail(errBody, status) {
 
 async function requestJson(path, { method = 'GET', body, signal } = {}) {
   const url = `${getApiBaseUrl()}${path}`;
+  const normalizedMethod = String(method).toUpperCase();
   const headers = { Accept: 'application/json' };
   const fetchOptions = {
-    method,
+    method: normalizedMethod,
     headers,
     signal,
   };
+
+  if (normalizedMethod === 'GET') {
+    fetchOptions.cache = 'no-store';
+  }
 
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';

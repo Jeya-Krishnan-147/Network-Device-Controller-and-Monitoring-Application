@@ -325,3 +325,39 @@ test('fetchDeviceHistory fetches status transitions and propagates API errors', 
     globalThis.fetch = originalFetch;
   }
 });
+
+test('GET requests disable browser caching with cache no-store while mutations preserve options', async () => {
+  const originalFetch = globalThis.fetch;
+  const captured = [];
+
+  try {
+    globalThis.fetch = async (url, options) => {
+      captured.push({ url, options });
+      if (url.endsWith('/healthz')) {
+        return jsonResponse({ status: 'ok' });
+      }
+      if (url.endsWith('/api/devices')) {
+        return jsonResponse(
+          options.method === 'POST' ? { id: 1, device_id: 'AP-01' } : []
+        );
+      }
+      return jsonResponse({});
+    };
+
+    await fetchControllerHealth();
+    await fetchDeviceConfiguration(1);
+    await fetchDeviceHistory(1);
+    await registerDevice('172.20.0.11');
+
+    assert.equal(captured[0].options.method, 'GET');
+    assert.equal(captured[0].options.cache, 'no-store');
+    assert.equal(captured[1].options.method, 'GET');
+    assert.equal(captured[1].options.cache, 'no-store');
+    assert.equal(captured[2].options.method, 'GET');
+    assert.equal(captured[2].options.cache, 'no-store');
+    assert.equal(captured[3].options.method, 'POST');
+    assert.equal(captured[3].options.cache, undefined);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
