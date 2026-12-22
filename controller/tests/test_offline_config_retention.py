@@ -1,8 +1,6 @@
 """Tests for offline configuration retention, partial-update merging, and recovery sync."""
 
-import asyncio
 import socket
-import threading
 import time
 from unittest.mock import MagicMock
 

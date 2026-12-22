@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Build from repository root so proto/, shared/, and scripts/ are accessible:
+# Build from repository root so proto/ and shared/ are accessible:
 #   docker build -f device/Dockerfile -t wlan-device .
 
 FROM python:3.13-slim
@@ -17,11 +17,18 @@ RUN pip install --no-cache-dir -r /app/device/requirements.txt
 
 COPY proto/ /app/proto/
 COPY shared/ /app/shared/
-COPY scripts/generate_proto.sh /app/scripts/generate_proto.sh
 COPY device/ /app/device/
 
-RUN chmod +x /app/scripts/generate_proto.sh \
-    && /app/scripts/generate_proto.sh \
+RUN mkdir -p /app/shared/proto \
+    && TMP_INCLUDE_DIR="$(mktemp -d)" \
+    && mkdir -p "${TMP_INCLUDE_DIR}/shared/proto" \
+    && cp /app/proto/device.proto "${TMP_INCLUDE_DIR}/shared/proto/device.proto" \
+    && python -m grpc_tools.protoc \
+         -I"${TMP_INCLUDE_DIR}" \
+         --python_out=/app \
+         --grpc_python_out=/app \
+         "${TMP_INCLUDE_DIR}/shared/proto/device.proto" \
+    && rm -rf "${TMP_INCLUDE_DIR}" \
     && mkdir -p /data
 
 VOLUME ["/data"]

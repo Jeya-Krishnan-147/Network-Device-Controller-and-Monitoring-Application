@@ -1050,38 +1050,6 @@ select {
   background-color: #fef2f2;
 }
 
-/* Placeholder Views for Unimplemented Sections */
-.placeholder-card {
-  background-color: var(--bg-surface);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-card);
-  padding: 28px;
-  box-shadow: var(--shadow-card);
-  max-width: 640px;
-}
-
-.placeholder-badge {
-  display: inline-block;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background-color: var(--accent-blue-soft);
-  color: var(--accent-blue);
-  font-size: 0.76rem;
-  font-weight: 700;
-  margin-bottom: 12px;
-}
-
-.placeholder-card h2 {
-  margin: 0 0 8px;
-  font-size: 1.15rem;
-}
-
-.placeholder-card p {
-  margin: 0 0 18px;
-  color: var(--text-secondary);
-  font-size: 0.92rem;
-}
-
 /* Responsive Breakpoints */
 @media (max-width: 1240px) {
   .summary-cards-grid {

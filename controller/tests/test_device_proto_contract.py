@@ -7,7 +7,7 @@ from pathlib import Path
 from shared.proto import device_pb2, device_pb2_grpc
 
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
 class _DummyChannel:

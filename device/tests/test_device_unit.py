@@ -12,7 +12,7 @@ from device.app.core.exceptions import (
     InvalidConfigurationError,
     PersistenceError,
 )
-from device.app.models.device import AppliedConfiguration, DeviceIdentity
+from device.app.models.device import DeviceIdentity
 from device.app.repositories.sqlite_repository import SQLiteDeviceRepository
 from device.app.services.device_service import DeviceService
 

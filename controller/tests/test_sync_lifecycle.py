@@ -1,7 +1,6 @@
 """End-to-end tests for NetPilot's synchronization status lifecycle (IN_SYNC, PENDING, OUT_OF_SYNC)."""
 
 from concurrent.futures import ThreadPoolExecutor
-import socket
 import threading
 import time
 from unittest.mock import MagicMock
@@ -13,7 +12,6 @@ from controller.app.core.config import ControllerConfig
 from controller.app.core.database import ControllerDatabase
 from controller.app.core.exceptions import DeviceCommunicationError
 from controller.app.grpc.device_client import (
-    GrpcDeviceClient,
     RemoteApplyResult,
     RemoteDeviceConfiguration,
     RemoteDeviceInfo,

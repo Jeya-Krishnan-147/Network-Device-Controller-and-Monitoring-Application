@@ -2,7 +2,7 @@
 
 ## 1. Device Architecture
 
-The `device/` application implements a standalone, containerized simulated network device following a modular layered design:
+The `device/` application implements a standalone, containerized simulated access point following a modular layered design:
 
 ```text
 device/app/
@@ -22,7 +22,7 @@ device/app/
 └── main.py              # Process entrypoint, signal handling (SIGINT/SIGTERM), lifecycle cleanup
 ```
 
-All controller-to-device communication enters through the shared `wlan.device.v1.DeviceService` gRPC contract generated from `proto/device.proto` into `shared/proto/`.
+All controller-to-device communication enters through the shared `wlan.device.v1.DeviceService` gRPC contract generated from [`proto/device.proto`](../proto/device.proto) into `shared/proto/`.
 
 ---
 
@@ -30,8 +30,8 @@ All controller-to-device communication enters through the shared `wlan.device.v1
 
 | Variable | Required | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `DEVICE_ID` | Yes | — | Unique identifier for the simulated device (e.g. `DEVICE_001`). Startup fails if missing or blank. |
-| `MANAGEMENT_IP` | Yes | — | Static IPv4 management address for the device (e.g. `192.168.10.101`). Validated strictly as IPv4 at startup and immutable via RPCs. |
+| `DEVICE_ID` | Yes | — | Unique identifier for the simulated device (e.g. `AP-01`). Startup fails if missing or blank. |
+| `MANAGEMENT_IP` | Yes | — | Static IPv4 management address for the device (e.g. `172.20.0.11`). Validated strictly as IPv4 at startup and immutable via RPCs. |
 | `GRPC_PORT` | No | `50051` | TCP port the gRPC server binds on (`0.0.0.0:<GRPC_PORT>`). Valid range: `1`–`65535`. |
 | `DEVICE_DATABASE_PATH` | No | `data/device.db` (`/data/device.db` in Docker) | Persistent SQLite file path. `:memory:` is rejected for normal execution. |
 | `LOG_LEVEL` | No | `INFO` | Python logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`). |
@@ -97,19 +97,22 @@ A `BEFORE INSERT` trigger (`enforce_single_device_identity`) ensures at most one
 
 ## 6. Running One Device Locally
 
-Ensure Python gRPC stubs have been generated:
+Ensure Python gRPC stubs have been generated (Docker builds handle this automatically):
 
 ```bash
-./scripts/generate_proto.sh
+TMP_INC="$(mktemp -d)" && mkdir -p "${TMP_INC}/shared/proto" \
+  && cp proto/device.proto "${TMP_INC}/shared/proto/device.proto" \
+  && .venv/bin/python -m grpc_tools.protoc -I"${TMP_INC}" --python_out=. --grpc_python_out=. "${TMP_INC}/shared/proto/device.proto" \
+  && rm -rf "${TMP_INC}"
 ```
 
 Start a single simulated device locally using the project virtual environment:
 
 ```bash
-DEVICE_ID=DEVICE_001 \
-MANAGEMENT_IP=192.168.10.101 \
+DEVICE_ID=AP-01 \
+MANAGEMENT_IP=172.20.0.11 \
 GRPC_PORT=50051 \
-DEVICE_DATABASE_PATH=./data/device_001.db \
+DEVICE_DATABASE_PATH=./data/device_01.db \
 PYTHONPATH=. \
 .venv/bin/python -m device.app.main
 ```
@@ -120,7 +123,7 @@ Stop cleanly with `Ctrl+C` (`SIGINT`) or `SIGTERM` to trigger graceful gRPC shut
 
 ## 7. Running Tests
 
-Run all device unit tests, gRPC integration tests, and Phase 2 contract tests from the repository root:
+Run all device unit tests, gRPC integration tests, and Protocol Buffer contract tests from the repository root:
 
 ```bash
 .venv/bin/pytest -v
@@ -134,15 +137,15 @@ Or run only device tests:
 
 ---
 
-## 8. Building the Device Docker Image & Future Multi-Container Reuse
+## 8. Building & Running the Device Docker Image
 
-Build the reusable device image from the repository root (so `proto/`, `shared/`, and `scripts/` are included in the build context):
+Build the reusable device image from the repository root (so `proto/` and `shared/` are included in the build context; Protobuf stubs are generated inline during the build):
 
 ```bash
 docker build -f device/Dockerfile -t wlan-device:latest .
 ```
 
-In a later phase, Docker Compose will launch five independent containers (`device1` through `device5`) from this same image, passing each container:
-- its own unique `DEVICE_ID`,
-- its own static `MANAGEMENT_IP` on the management Docker network, and
-- its own dedicated persistent Docker volume mounted at `/data` (`DEVICE_DATABASE_PATH=/data/device.db`).
+In [`docker-compose.yml`](../docker-compose.yml), services `ap-01` through `ap-05` (`wlan-ap-01`–`wlan-ap-05`) all run from `wlan-device:latest`, each configured with:
+- its own `DEVICE_ID` (`AP-01`–`AP-05`),
+- its own static `MANAGEMENT_IP` (`172.20.0.11`–`172.20.0.15`) on `wlan_mgmt_net`, and
+- its own dedicated persistent Docker volume (`device1_data`–`device5_data`) mounted at `/data` (`DEVICE_DATABASE_PATH=/data/device.db`).

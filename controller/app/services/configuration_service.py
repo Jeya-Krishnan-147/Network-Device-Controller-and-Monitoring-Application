@@ -15,7 +15,6 @@ from controller.app.models.controller import (
     HEALTH_STATUS_OFFLINE,
     SYNC_STATUS_IN_SYNC,
     SYNC_STATUS_OUT_OF_SYNC,
-    SYNC_STATUS_PENDING,
 )
 from controller.app.repositories.configuration_repository import ConfigurationRepository
 from controller.app.repositories.device_repository import DeviceRepository

@@ -4,7 +4,6 @@ import socket
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
-import pytest
 
 from controller.app.core.config import ControllerConfig
 from controller.app.main import create_app

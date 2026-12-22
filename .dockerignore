@@ -52,3 +52,7 @@ dist-ssr
 shared/proto/*_pb2.py
 shared/proto/*_pb2_grpc.py
 shared/proto/*_pb2.pyi
+
+# Test suites (retained in Git, excluded from Docker build contexts)
+controller/tests
+device/tests
