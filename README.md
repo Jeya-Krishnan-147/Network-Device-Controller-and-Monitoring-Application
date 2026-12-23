@@ -8,6 +8,14 @@ In Docker Compose deployment, an **Nginx** container serves the compiled **React
 
 ---
 
+## Project Demonstration
+
+Watch the end-to-end NetPilot demonstration video (managed via Git LFS):
+
+- [Watch NetPilot Project Demo](demo/NetPilot-Project-Demo.mov) (`demo/NetPilot-Project-Demo.mov`)
+
+---
+
 ## Main Features
 
 - **Device Onboarding & Inventory:** Register access points by static IPv4 (`172.20.0.11`–`172.20.0.15`), verify identity (`GetDeviceInfo`) and initial config (`GetConfiguration`) over gRPC, reject duplicate IPs/`device_id`s, and inspect or remove controller registrations.
