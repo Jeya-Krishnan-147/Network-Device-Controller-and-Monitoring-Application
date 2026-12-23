@@ -2,27 +2,28 @@
 
 ## Project Overview
 
-**NetPilot** is a simulated Network Device Controller and Monitoring Application for onboarding, configuring, synchronizing, and monitoring five containerized wireless access points (`AP-01` through `AP-05`). It pairs a modular-monolith **FastAPI** controller backend with five independent **gRPC** simulated device containers, separating controller-side **desired** configuration from each device's **applied** configuration in isolated SQLite databases.
+**NetPilot** is a simulated **Wireless Local Area Network (WLAN) Device Controller and Monitoring Application** for onboarding, configuring, synchronizing, and monitoring five containerized wireless access points (**AP-01** through **AP-05**). It pairs a **FastAPI** modular-monolith controller with five independent **gRPC** simulated AP containers, separating controller-side **desired** configurations from each device's **applied** configuration in isolated **SQLite** databases.
 
-In production Docker deployment, the React + Vite frontend is served by **Nginx**, which reverse-proxies same-origin `/api/` and `/healthz` requests to the controller over the Docker bridge network (`wlan_mgmt_net`).
+In Docker Compose deployment, an **Nginx** container serves the compiled **React + Vite** Single-Page Application (**SPA**) on port `5173` and reverse-proxies same-origin `/api/` and `/healthz` requests to the controller over `wlan_mgmt_net`.
 
 ---
 
-## Main Components
+## Main Features
 
-- **Controller (`controller/`):** FastAPI modular-monolith backend providing REST APIs (`/healthz`, `/api/devices`, `/api/devices/{id}/config`, `/api/devices/{id}/history`, `/api/summary`), SQLite persistence, gRPC client communication, periodic `Echo` health monitoring, and automatic configuration re-synchronization. See [`docs/CONTROLLER_BACKEND.md`](docs/CONTROLLER_BACKEND.md).
-- **Simulated AP Devices (`device/`):** Five standalone Docker containers (`wlan-ap-01`–`wlan-ap-05`) running the same Python gRPC server image, each with a unique `DEVICE_ID`, static management IP, and dedicated persistent SQLite volume. See [`docs/SIMULATED_DEVICE.md`](docs/SIMULATED_DEVICE.md).
-- **Frontend (`frontend/`):** React + Vite single-page application served via Nginx in Docker (`wlan-frontend` on port `5173`), featuring **Overview**, **Devices**, **Configuration**, and **Synchronization** views, visibility-aware Auto Refresh (`Off`, `15s`, `30s`, `60s`), manual Refresh, form draft protection, and device online/offline history inspection.
-- **Protocol Contracts (`proto/`):** Shared Proto3 contract ([`proto/device.proto`](proto/device.proto)) compiled into package-qualified Python gRPC modules (`shared/proto/`) directly during controller and device Docker builds. See [`docs/GRPC_PROTOCOL.md`](docs/GRPC_PROTOCOL.md).
+- **Device Onboarding & Inventory:** Register access points by static IPv4 (`172.20.0.11`–`172.20.0.15`), verify identity (`GetDeviceInfo`) and initial config (`GetConfiguration`) over gRPC, reject duplicate IPs/`device_id`s, and inspect or remove controller registrations.
+- **Desired vs. Applied Configuration Management:** Partial or full updates (`device_name`, `mac_address`, `ssid`, `vlan_id`, `location`, `device_type`) with Pydantic validation, immutable `device_id` and `management_ip`, and automatic `config_version` progression.
+- **Synchronization Lifecycle & Offline Retention:** Explicit `IN_SYNC`, `PENDING`, and `OUT_OF_SYNC` states, expected-version stale-acknowledgment protection, offline edit merging, and automatic recovery re-synchronization.
+- **Health Monitoring & Status History:** Asynchronous background gRPC `Echo` checks (default `60s` interval, `5s` timeout, `2` failures → `OFFLINE`) recording `UNKNOWN`, `ONLINE`, and `OFFLINE` transitions in SQLite (`GET /api/devices/{id}/history`).
+- **Interactive Dashboard:** Four views (**Overview**, **Devices**, **Configuration**, **Synchronization**), visibility-aware Auto Refresh (`Off`, `15s`, `30s`, `60s`), `sessionStorage` draft protection, and side-by-side desired vs. live config inspection.
 
 ---
 
 ## Technology Stack
 
-- **Frontend:** React 19, Vite 8, JavaScript, Oxlint, Node test runner (`node --test`), Nginx 1.27 (production static hosting & reverse proxy)
-- **Controller Backend:** Python 3.13, FastAPI, Uvicorn, Pydantic v2, SQLite, gRPC (`grpcio`, `grpcio-tools`), Protocol Buffers (`protobuf`), Pytest
-- **Simulated Devices:** Python 3.13, gRPC (`grpcio`, `grpcio-tools`), Protocol Buffers (`protobuf`), SQLite, Pytest
-- **Orchestration:** Docker & Docker Compose (`wlan_mgmt_net` bridge network + named persistent volumes)
+- **Frontend:** React 19, Vite 8, JavaScript, CSS3, Oxlint, `node --test`, Nginx 1.27
+- **Controller Backend:** Python 3.13, FastAPI, Uvicorn, Pydantic v2, SQLite, `grpcio`, `protobuf`, Pytest
+- **Simulated Devices:** Python 3.13, `grpcio`, `protobuf`, SQLite, Pytest
+- **Infrastructure & Contracts:** Docker, Docker Compose, Protocol Buffers v3 (`proto/device.proto`)
 
 ---
 
@@ -41,76 +42,93 @@ Browser (:5173) ──HTTP──▶ Nginx (wlan-frontend:80)
                              └──▶ AP-05 (wlan-ap-05, 172.20.0.15)
 ```
 
-- **Frontend Isolation & Reverse Proxy:** The browser communicates only with the frontend origin; Nginx serves compiled React assets with SPA routing fallback (`try_files $uri $uri/ /index.html`) and proxies `/api/` and `/healthz` to `http://controller:8000`. The frontend never communicates directly with device containers.
-- **Device Identity & Static IPs:** Each simulated AP has an immutable `DEVICE_ID` (`AP-01`–`AP-05`) and static IP (`172.20.0.11`–`172.20.0.15` on `172.20.0.0/24`). Duplicate IPs and duplicate `device_id` values are rejected during onboarding.
-- **Synchronization Lifecycle (`IN_SYNC`, `PENDING`, `OUT_OF_SYNC`):**
-  - On registration, the controller verifies the device's `GetDeviceInfo` and `GetConfiguration` responses and initializes `IN_SYNC` when versions match (or `OUT_OF_SYNC` if verification fails).
-  - On configuration update, desired values are persisted with incremented `config_version` (when values change) and marked `PENDING` before pushing via `ApplyConfiguration`; a matching `applied_version` acknowledgment moves the device to `IN_SYNC`, while offline state, timeouts, rejections, or mismatches mark `OUT_OF_SYNC` with the desired configuration retained.
-- **Health Monitoring & Automatic Re-Synchronization:**
-  - The controller runs an asynchronous background loop sending gRPC `Echo` requests every `HEALTH_CHECK_INTERVAL_SECONDS` (default `60s`, deadline `GRPC_TIMEOUT_SECONDS=5s`).
-  - After `HEALTH_CHECK_FAILURE_THRESHOLD` (`2`) consecutive failures, a device transitions to `OFFLINE` and records the transition in `device_status_history`.
-  - When a device responds again (`OFFLINE -> ONLINE`), the monitor logs the recovery and invokes `ConfigurationService.resynchronize_device()` to push the latest desired configuration if synchronization is still pending or `OUT_OF_SYNC`.
+---
+
+## Quick Startup
+
+1. Create `.env` from the template:
+   ```bash
+   cp .env.example .env
+   ```
+2. Build and start all seven services (`controller`, `ap-01`–`ap-05`, `frontend`):
+   ```bash
+   docker compose up -d --build
+   ```
+3. Open the interfaces:
+   - **Frontend Dashboard:** `http://localhost:5173`
+   - **FastAPI Swagger / OpenAPI UI:** `http://localhost:8000/docs`
+   - **Controller Health Check:** `http://localhost:8000/healthz`
+
+*(Named volumes `controller_data` and `device1_data`–`device5_data` persist SQLite state across restarts; avoid `docker compose down -v` unless wiping all databases intentionally.)*
 
 ---
 
-## Directory Structure
+## Technical Documentation Index
+
+| # | Document | Topic |
+|---:|---|---|
+| 01 | [`docs/01_SYSTEM_OVERVIEW.md`](docs/01_SYSTEM_OVERVIEW.md) | System overview, objectives, requirements, stack, and limitations |
+| 02 | [`docs/02_SYSTEM_ARCHITECTURE.md`](docs/02_SYSTEM_ARCHITECTURE.md) | High-level, communication, container, and controller architecture + diagrams |
+| 03 | [`docs/03_CONTROLLER_BACKEND.md`](docs/03_CONTROLLER_BACKEND.md) | FastAPI controller internals, request pipeline, services, lifespan, and config |
+| 04 | [`docs/04_SIMULATED_DEVICE.md`](docs/04_SIMULATED_DEVICE.md) | Simulated AP gRPC server, SQLite persistence, and RPC behavior |
+| 05 | [`docs/05_GRPC_AND_PROTOBUF.md`](docs/05_GRPC_AND_PROTOBUF.md) | `proto/device.proto` contract, RPC sequences, stub generation, and timeouts |
+| 06 | [`docs/06_CONFIGURATION_AND_SYNC.md`](docs/06_CONFIGURATION_AND_SYNC.md) | Desired vs. applied config, sync states, offline merging, and stale-ack guards |
+| 07 | [`docs/07_HEALTH_MONITORING.md`](docs/07_HEALTH_MONITORING.md) | Echo health monitoring loop, offline detection, recovery sync, and status history |
+| 08 | [`docs/08_FRONTEND.md`](docs/08_FRONTEND.md) | React + Vite dashboard, routing, draft protection, and visibility-aware refresh |
+| 09 | [`docs/09_DATABASE_DESIGN.md`](docs/09_DATABASE_DESIGN.md) | Controller & device SQLite schemas, ER diagrams, migrations, and cascades |
+| 10 | [`docs/10_REST_API_REFERENCE.md`](docs/10_REST_API_REFERENCE.md) | Complete FastAPI endpoint reference, validation rules, and JSON examples |
+| 11 | [`docs/11_DOCKER_AND_DEPLOYMENT.md`](docs/11_DOCKER_AND_DEPLOYMENT.md) | Docker Compose, static IPs, volumes, Dockerfiles, and Nginx reverse proxy |
+| 12 | [`docs/12_TESTING_AND_VERIFICATION.md`](docs/12_TESTING_AND_VERIFICATION.md) | Controller, device, Protobuf contract, and frontend test suites & smoke tests |
+| 13 | [`docs/13_DEVELOPER_SETUP.md`](docs/13_DEVELOPER_SETUP.md) | Step-by-step developer installation for macOS/Linux and Windows PowerShell |
+| 14 | [`docs/14_TROUBLESHOOTING.md`](docs/14_TROUBLESHOOTING.md) | Common issues, diagnostics, and recovery procedures |
+
+---
+
+## Testing Commands
+
+- **Backend, Device & Protobuf Contract Tests (`68` tests):**
+  ```bash
+  ./.venv/bin/pytest -v
+  ```
+- **Frontend Lint, Tests (`36` tests) & Production Build:**
+  ```bash
+  cd frontend && npm run lint && npm test && npm run build
+  ```
+- **Docker Compose Configuration Check:**
+  ```bash
+  docker compose config --quiet
+  ```
+
+---
+
+## Repository Structure
 
 ```text
 .
 ├── controller/
-│   ├── app/
-│   │   ├── api/                 # Dependencies, routes (/devices, /config, /history, /summary)
-│   │   ├── core/                # Config, SQLite database lifecycle, exceptions, logging
-│   │   ├── grpc/                # GrpcDeviceClient
-│   │   ├── models/              # Controller dataclasses & status constants
-│   │   ├── monitoring/          # Async HealthMonitorService
-│   │   ├── repositories/        # Device, history, summary, config & sync repositories
-│   │   ├── schemas/             # Pydantic request/response models & validators
-│   │   ├── services/            # Device onboarding & versioned sync services
-│   │   └── main.py              # FastAPI app factory, lifespan, CORS & /healthz
-│   ├── tests/                   # Controller unit, API, DB, monitoring, sync & proto contract tests
+│   ├── app/                     # FastAPI routes, schemas, services, monitoring, repos, gRPC client
+│   ├── tests/                   # 51 controller, monitoring, sync & proto contract tests
 │   ├── Dockerfile
 │   └── requirements.txt
 ├── device/
-│   ├── app/
-│   │   ├── core/                # Device config, exceptions, logging
-│   │   ├── grpc_server/         # DeviceServiceGrpcServicer & server lifecycle
-│   │   ├── models/              # Device dataclasses
-│   │   ├── repositories/        # SQLiteDeviceRepository
-│   │   ├── services/            # DeviceService (identity, config versioning, Echo)
-│   │   └── main.py              # Device entrypoint & signal handling
-│   ├── tests/                   # Device unit & gRPC integration tests
+│   ├── app/                     # Simulated AP gRPC server, SQLite repository, service & config
+│   ├── tests/                   # 17 device unit & live gRPC integration tests
 │   ├── Dockerfile
 │   └── requirements.txt
-├── docs/
-│   ├── CONTROLLER_BACKEND.md
-│   ├── GRPC_PROTOCOL.md
-│   └── SIMULATED_DEVICE.md
+├── docs/                        # 14 numbered technical documentation files (01–14)
 ├── frontend/
 │   ├── public/favicon.svg
-│   ├── src/
-│   │   ├── components/          # Modals, charts, tables, header, sidebar, status badges
-│   │   ├── hooks/               # useOverviewDashboard (polling + visibility recovery)
-│   │   ├── layouts/             # DashboardLayout
-│   │   ├── pages/               # Overview, Devices, Configuration, Synchronization
-│   │   ├── services/            # controllerApi REST client
-│   │   ├── utils/               # Dashboard formatters, deviceHistory, formDraftStorage
-│   │   ├── App.jsx
-│   │   ├── index.css
-│   │   └── main.jsx
+│   ├── src/                     # React pages, components, hooks, REST service & utils/tests
 │   ├── .dockerignore
 │   ├── .oxlintrc.json
-│   ├── Dockerfile               # Multi-stage Node 22 + Nginx 1.27 build
+│   ├── Dockerfile
 │   ├── index.html
-│   ├── nginx.conf               # SPA routing + /api/ and /healthz reverse proxy
+│   ├── nginx.conf
 │   ├── package.json
 │   ├── package-lock.json
-│   └── vite.config.js           # Dev/preview proxy to localhost:8000
-├── proto/
-│   └── device.proto
-├── shared/
-│   ├── __init__.py
-│   └── proto/__init__.py        # Generated *_pb2*.py files are gitignored/dockerignored
+│   └── vite.config.js
+├── proto/device.proto           # Shared Proto3 contract
+├── shared/                      # Python package root for generated shared.proto stubs
 ├── .dockerignore
 ├── .env.example
 ├── .gitignore
@@ -118,38 +136,3 @@ Browser (:5173) ──HTTP──▶ Nginx (wlan-frontend:80)
 ├── pytest.ini
 └── README.md
 ```
-
----
-
-## Quick Start (Docker Compose)
-
-1. Create `.env` from `.env.example` (adjusting values if needed):
-   ```bash
-   cp .env.example .env
-   ```
-2. Build and start all seven services (`controller`, `ap-01`–`ap-05`, and `frontend`):
-   ```bash
-   docker compose up -d --build
-   ```
-3. Access the application:
-   - **Frontend Dashboard:** `http://localhost:5173`
-   - **Controller API & Swagger Docs:** `http://localhost:8000/docs` (or `/healthz`)
-
-Persistent SQLite volumes (`controller_data` and `device1_data`–`device5_data`) preserve controller state and all five devices' applied configurations across container restarts.
-
----
-
-## Verification Commands
-
-- **Backend, Device & Proto Contract Tests:**
-  ```bash
-  .venv/bin/pytest -v
-  ```
-- **Frontend Lint, Tests & Production Build:**
-  ```bash
-  cd frontend && npm run lint && npm test && npm run build
-  ```
-- **Docker Compose Validation:**
-  ```bash
-  docker compose config --quiet
-  ```
