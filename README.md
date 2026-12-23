@@ -10,9 +10,9 @@ In Docker Compose deployment, an **Nginx** container serves the compiled **React
 
 ## Project Demonstration
 
-Watch the end-to-end NetPilot demonstration video (managed via Git LFS):
+Watch the end-to-end NetPilot demonstration video:
 
-- [Watch NetPilot Project Demo](demo/NetPilot-Project-Demo.mov) (`demo/NetPilot-Project-Demo.mov`)
+- [Watch NetPilot Project Demo](https://www.image2url.com/r2/default/videos/1798021323224-cd420920-a583-48b0-8595-b437d39c1286.mp4)
 
 ---
 
